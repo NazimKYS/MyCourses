@@ -80,10 +80,66 @@
 % ======================================================================
 \maketitle
 \note{Welcome the students and introduce yourself in one sentence (PhD on formal
-verification of embedded software; daily tools: C, Clang/LLVM, Z3). Then go
-straight to the two stories.}
+verification of embedded software; daily tools: C, Clang/LLVM, Z3). Then
+start from what students already know: how software is built and tested.}
 
-\begin{frame}{Why should we care?}
+\begin{frame}{Where we start: how software is built and checked}
+\begin{columns}[c]
+\column{0.55\textwidth}
+\centering
+\begin{tikzpicture}[
+  st/.style={draw=fmblue,fill=fmblue!8,rounded corners,minimum width=2.3cm,
+             minimum height=6mm,font=\scriptsize,align=center},
+  ts/.style={draw=fmorange,fill=fmorange!12,rounded corners,minimum width=2.3cm,
+             minimum height=6mm,font=\scriptsize,align=center},
+  arr/.style={-{Stealth},thick,black!55},
+  chk/.style={-{Stealth},dashed,black!40}]
+\node[st] (req)  at (0,2.4)   {Requirements};
+\node[st] (arch) at (0.45,1.4) {Architecture};
+\node[st] (des)  at (0.9,0.4)  {Detailed design};
+\node[st,fill=black!8,draw=black!50] (code) at (2.45,-0.6) {Code};
+\node[ts] (unit) at (4.0,0.4)  {Unit tests};
+\node[ts] (int)  at (4.45,1.4) {Integration tests};
+\node[ts] (sys)  at (4.9,2.4)  {System tests};
+\draw[arr] (req) -- (arch);
+\draw[arr] (arch) -- (des);
+\draw[arr] (des) -- (code);
+\draw[arr] (code) -- (unit);
+\draw[arr] (unit) -- (int);
+\draw[arr] (int) -- (sys);
+\draw[chk] (sys) -- node[above,font=\tiny,text=black!60]{checked against} (req);
+\draw[chk] (int) -- (arch);
+\draw[chk] (unit) -- (des);
+\node[font=\scriptsize,text=fmblue] at (0.2,-0.6) {specify};
+\node[font=\scriptsize,text=fmorange] at (4.7,-0.6) {test};
+\end{tikzpicture}
+\column{0.45\textwidth}
+\small
+\begin{itemize}
+  \item Software now drives cars, planes, trains, medical devices and the cloud.
+  \item We gain confidence mainly by \textbf{testing}, at every level of the V.
+  \item Tests check the cases \emph{we thought of}.
+  \item Most bugs are caught, but \alert{some escape}, sometimes into
+        safety-critical systems.
+\end{itemize}
+\end{columns}
+\vspace{1mm}
+\begin{block}{Today}
+A complementary way to gain confidence: \textbf{formal methods}, that is,
+reasoning mathematically about \emph{all} the behaviours of a system.
+\end{block}
+\end{frame}
+\note{A gentle start, two minutes. Ask: ``Who has written unit tests? Who has
+seen a bug reach production anyway?'' Most hands go up for both. Walk down and up
+the V: the left branch specifies, the right branch tests, and each test level is
+checked against the matching specification. Two ideas to plant without
+developing them: (1) testing checks samples, not all cases (we will count the
+cases with avg in a few minutes); (2) everything on the right depends on the
+left being precise; formal methods mostly act on the left branch and on the
+code. Transition: ``What happens when a failure escapes all these checks? Two
+stories.''}
+
+\begin{frame}{When things go wrong: two stories}
 \begin{columns}[T]
 \column{0.47\textwidth}
 \textbf{Boeing 787 Dreamliner, 2015}\\[1mm]
