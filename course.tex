@@ -64,6 +64,19 @@
 \newcommand{\UNSAT}{\textcolor{fmred}{\textsf{UNSAT}}}
 \newcommand{\question}[1]{\begin{alertblock}{Question for you}#1\end{alertblock}}
 \newcommand{\timing}[1]{\hfill{\scriptsize\color{black!50}[#1]}}
+% ---------- Review status of each slide (shown next to the frame title) ----
+%  \stable   = green tick: slide approved, keep as is
+%  \unstable = red cross : slide will be improved or removed
+%  Set \showstatusfalse to hide all marks (e.g. for the real lecture).
+\usepackage{pifont}
+\newif\ifshowstatus
+\showstatustrue
+\newcommand{\statusbadge}[2]{\ifshowstatus\hspace{0.6em}\tikz[baseline=-0.65ex]
+  \node[circle,fill=#1,draw=white,line width=0.6pt,text=white,inner sep=1pt,
+        font=\scriptsize]{#2};\fi}
+\newcommand{\stable}{\statusbadge{fmgreen}{\ding{51}}}
+\newcommand{\unstable}{\statusbadge{fmred}{\ding{55}}}
+
 % TODO: replace with your Godbolt short link (Share > Short link), without https://
 \newcommand{\godboltavg}{godbolt.org/z/XXXXXXXX}
 \newcommand{\godboltlink}{\href{https://\godboltavg}{\texttt{\godboltavg}}}
@@ -83,7 +96,7 @@
 verification of embedded software; daily tools: C, Clang/LLVM, Z3). Then
 start from what students already know: how software is built and tested.}
 
-\begin{frame}{Where we start: how software is built and checked}
+\begin{frame}{Where we start: how software is built and checked \unstable}
 \begin{columns}[c]
 \column{0.55\textwidth}
 \centering
@@ -139,7 +152,7 @@ left being precise; formal methods mostly act on the left branch and on the
 code. Transition: ``What happens when a failure escapes all these checks? Two
 stories.''}
 
-\begin{frame}{When things go wrong: two stories}
+\begin{frame}{When things go wrong: two stories \unstable}
 \begin{columns}[T]
 \column{0.47\textwidth}
 \textbf{Boeing 787 Dreamliner, 2015}\\[1mm]
@@ -177,7 +190,7 @@ References: FAA Airworthiness Directive 2015-09-07 (Boeing 787 generator control
 units); Euronews, ``Spain train crash: what happened in the 17 minutes before
 the collision'', 29 Oct 2026.}
 
-\begin{frame}{By the end of today, you will be able to\dots}
+\begin{frame}{By the end of today, you will be able to\dots \stable}
 \begin{enumerate}
   \item \textbf{Explain} the difference between a system, its model, a property,
         a verification procedure, and the conclusion we draw.
@@ -194,7 +207,7 @@ the collision'', 29 Oct 2026.}
 identify): they show that today is about doing, not only listening. Come back to
 this slide at the end if time allows.}
 
-\begin{frame}{Today's plan}
+\begin{frame}{Today's plan \stable}
 \small
 \begin{tabularx}{\linewidth}{@{}l X l@{}}
 \toprule
@@ -222,7 +235,7 @@ one is before the break. Do not read the table.}
 \section{Is this function correct?}
 % ======================================================================
 
-\begin{frame}[fragile]{A tiny function}
+\begin{frame}[fragile]{A tiny function \stable}
 \begin{lstlisting}[language=C,basicstyle=\ttfamily\Large]
 int avg(int a, int b) {
     return (a + b) / 2;
@@ -236,7 +249,7 @@ int avg(int a, int b) {
 \note{Let students vote with hands. Do NOT reveal the answer. Write the vote count
 on the board: we will come back to it in Lab 2. Most students will vote ``yes''.}
 
-\begin{frame}{Let's test it}
+\begin{frame}{Let's test it \stable}
 \centering
 \begin{tabular}{rrrc}
 \toprule
@@ -270,7 +283,7 @@ with a machine that reasons rather than tests.''}
 \section{What are formal methods?}
 % ======================================================================
 
-\begin{frame}{Correct with respect to \emph{what}?}
+\begin{frame}{Correct with respect to \emph{what}? \stable}
 \question{What would it mean to \emph{prove} that \texttt{avg} is correct?}
 \pause
 \vspace{3mm}
@@ -291,7 +304,7 @@ Formal methods provide these three ingredients.
 ``it gives the right answer''. Push back: ``right according to whom? for which
 inputs? on which machine?'' This motivates precision.}
 
-\begin{frame}{Formal methods: a working definition}
+\begin{frame}{Formal methods: a working definition \stable}
 \begin{block}{Definition}
 Formal methods are \alert{instruments that let us apply mathematical reasoning}
 to a system or a problem. They rely on representations with a precise
@@ -316,7 +329,7 @@ necessarily from precise premises, not computing numbers. Contrast with an
 informal argument (``I think it works because...''). Emphasise that the reasoning
 can be checked mechanically, which is what makes tools possible.}
 
-\begin{frame}{A family of techniques, not one technique}
+\begin{frame}{A family of techniques, not one technique \stable}
 \centering
 \begin{tikzpicture}[
   every node/.style={font=\small},
@@ -345,7 +358,7 @@ reasoning, and SMT solvers power model checkers, program verifiers and analysers
 two. The key point is the bottom bar: SMT solvers are an engine used by many
 techniques. This justifies the choice of Z3 for the labs.}
 
-\begin{frame}{Inside the family (1/3): say precisely, then refine}
+\begin{frame}{Inside the family (1/3): say precisely, then refine \unstable}
 \begin{columns}[T]
 \column{0.49\textwidth}
 \begin{block}{Formal specification}
@@ -393,7 +406,7 @@ interactively. The Paris Métro Line 14 software was developed this way (see the
 Validation vs verification: a spec can be precise and wrong. This is the
 lesson of the max exercise later.}
 
-\begin{frame}{Inside the family (2/3): explore the model, analyse the code}
+\begin{frame}{Inside the family (2/3): explore the model, analyse the code \unstable}
 \begin{columns}[T]
 \column{0.49\textwidth}
 \begin{block}{Model checking}
@@ -443,7 +456,7 @@ missed (Astrée, Polyspace, Frama-C/Eva); bug finders (Infer, Clang Static
 Analyzer, Coverity) trade soundness for speed and few false alarms. Most
 students have already used a linter: this is its rigorous big brother.}
 
-\begin{frame}{Inside the family (3/3): prove}
+\begin{frame}{Inside the family (3/3): prove \unstable}
 \begin{columns}[T]
 \column{0.49\textwidth}
 \begin{block}{Deductive verification}
@@ -485,7 +498,7 @@ call SMT solvers to automate small steps (Sledgehammer in Isabelle), so the
 boundary with deductive verification is blurry. CompCert was proved in Coq
 (now Rocq), seL4 in Isabelle/HOL.}
 
-\begin{frame}{The six techniques at a glance}
+\begin{frame}{The six techniques at a glance \unstable}
 \scriptsize
 \renewcommand{\arraystretch}{1.15}
 \begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}p{3.6cm}
@@ -524,7 +537,7 @@ engineers: formal methods are not all-or-nothing; a team can start with static
 analysis on every build and keep deductive proof or interactive proof for the
 few components where a failure is unacceptable. We return to cost at the end.}
 
-\begin{frame}{Testing and verification: complementary}
+\begin{frame}{Testing and verification: complementary \stable}
 \small
 \begin{tabularx}{\linewidth}{@{}l X X@{}}
 \toprule
@@ -547,7 +560,7 @@ Use both. Formal methods shift error detection earlier; testing remains necessar
 \note{Insist on the last row: each approach has a blind spot. This prepares the
 debrief at the end of the session.}
 
-\begin{frame}{Where formal methods are used}
+\begin{frame}{Where formal methods are used \unstable}
 \small
 \begin{columns}[T]
 \column{0.5\textwidth}
@@ -577,7 +590,7 @@ Formal Methods'', CACM 2015. Klein et al., ``seL4'', SOSP 2009. Leroy,
 \section{Before reasoning, we must represent}
 % ======================================================================
 
-\begin{frame}{Can we apply formal methods directly to any system?}
+\begin{frame}{Can we apply formal methods directly to any system? \unstable}
 \question{Can we apply a formal method directly to a real crossroads with traffic lights?}
 \pause
 \vspace{3mm}
@@ -599,7 +612,7 @@ Formal Methods'', CACM 2015. Klein et al., ``seL4'', SOSP 2009. Leroy,
 language (e.g.\ a C program already has a semantics), and we never formalise
 the whole world, only the aspects relevant to the analysis.}
 
-\begin{frame}{Five layers you must keep apart}
+\begin{frame}{Five layers you must keep apart \unstable}
 \centering
 \begin{tikzpicture}[
   layer/.style={draw,rounded corners,minimum width=3.4cm,minimum height=11mm,
@@ -626,7 +639,7 @@ there. We will come back to it in Lab 2 and in the debrief. A result (layer 5)
 speaks about the model (layer 2) and the property (layer 3), not directly about
 the real system (layer 1).}
 
-\begin{frame}{The traffic light: from requirement to model}
+\begin{frame}{The traffic light: from requirement to model \unstable}
 \begin{columns}[c]
 \column{0.42\textwidth}
 \small
@@ -660,7 +673,7 @@ the question formal methods answer is whether we can be sure it is never reached
 for every possible sequence of events. Note the all-red phases: real controllers
 use them as a safety margin.}
 
-\begin{frame}{What does our model \emph{not} know?}
+\begin{frame}{What does our model \emph{not} know? \unstable}
 \begin{columns}[T]
 \column{0.5\textwidth}
 \textbf{Ignored on purpose}
@@ -694,7 +707,7 @@ properties later.}
 \section{The landscape}
 % ======================================================================
 
-\begin{frame}{Different notations describe different things}
+\begin{frame}{Different notations describe different things \unstable}
 \scriptsize
 \begin{tabularx}{\linewidth}{@{}l X l@{}}
 \toprule
@@ -723,7 +736,7 @@ a transition system; LTL.)}
 \section{Logic and properties}
 % ======================================================================
 
-\begin{frame}{Propositions and predicates}
+\begin{frame}{Propositions and predicates \unstable}
 \begin{itemize}
   \item A \textbf{proposition} is a statement that is true or false:
         \quad $\mathit{ns\_green}$, \quad $\mathit{ew\_green}$.
@@ -751,7 +764,7 @@ Natural language & Logic \\
 \end{center}
 \end{frame}
 
-\begin{frame}{The implication trap}
+\begin{frame}{The implication trap \unstable}
 \begin{columns}[c]
 \column{0.4\textwidth}
 \centering
@@ -779,7 +792,7 @@ $\mathit{ns\_green}\to\neg\mathit{ew\_green}$ true in this state?}
 an implication is false when its premise is false. The last equivalence is the key
 to the ``negation trick'' a few slides later.}
 
-\begin{frame}{Quantifiers (just enough)}
+\begin{frame}{Quantifiers (just enough) \unstable}
 \begin{itemize}
   \item $\forall x.\; P(x)$: ``for \textbf{all} $x$, $P(x)$ holds''
   \item $\exists x.\; P(x)$: ``there \textbf{exists} an $x$ such that $P(x)$''
@@ -793,7 +806,7 @@ A solver is very good at answering \emph{$\exists$} questions.
 \end{block}
 \end{frame}
 
-\begin{frame}{Satisfiability}
+\begin{frame}{Satisfiability \unstable}
 \begin{itemize}
   \item A formula is \textbf{satisfiable} (\SAT) if \emph{at least one}
         assignment makes it true. That assignment is a \textbf{model}.
@@ -822,7 +835,7 @@ integers, reals, bit-vectors and arrays.
 than SAT (``something works''). Note: ``model'' here means a satisfying assignment,
 a different meaning from ``model of a system''. Say this explicitly.}
 
-\begin{frame}{The negation trick: proving by searching for a violation}
+\begin{frame}{The negation trick: proving by searching for a violation \unstable}
 \begin{block}{Key idea}
 To check that $Q$ always holds whenever $P$ holds,\\
 \textbf{search for a violation}: ask the solver whether
@@ -846,7 +859,7 @@ is satisfiable.
 words, then ask a student to repeat it. Common misconception: ``SAT means the
 property is true''. It is the opposite here, because we ask about the negation.}
 
-\begin{frame}{One state, one execution, or all executions?}
+\begin{frame}{One state, one execution, or all executions? \unstable}
 \begin{itemize}
   \item A \textbf{state property} is true or false in a single state:\\
         \quad $\neg(\mathit{ns\_green} \wedge \mathit{ew\_green})$
@@ -871,7 +884,7 @@ property is true''. It is the opposite here, because we ask about the negation.}
 \end{tikzpicture}
 \end{frame}
 
-\begin{frame}{Temporal properties of the traffic light}
+\begin{frame}{Temporal properties of the traffic light \unstable}
 \begin{block}{Safety: ``nothing bad ever happens''}
 \[ \G\,\neg(\mathit{ns\_green} \wedge \mathit{ew\_green}) \]
 In every state of every execution, the two directions are not green together.
@@ -887,7 +900,7 @@ the model to check such properties, and returns a counterexample trace if one fa
 \note{Read G F as ``always, eventually'': infinitely often. CTL exists too
 (branching time, path quantifiers A and E); one sentence is enough.}
 
-\begin{frame}{What if the controller may choose freely?}
+\begin{frame}{What if the controller may choose freely? \unstable}
 \small Change the model: from ``all red'', the controller may switch on
 \emph{either} direction.
 \vspace{2mm}
@@ -913,7 +926,7 @@ violation has a finite counterexample (a path to a bad state). A liveness
 violation needs an infinite one: here a loop in which NS never gets green
 (starvation). A model checker returns exactly this loop.}
 
-\begin{frame}{Exercise (5 min, on paper)}
+\begin{frame}{Exercise (5 min, on paper) \unstable}
 \textbf{Translate into logic:}
 \begin{enumerate}
   \item ``The two directions are never green at the same time.''
@@ -936,7 +949,7 @@ violation needs an infinite one: here a loop in which NS never gets green
 \section{Lab 1: Satisfiability with Z3}
 % ======================================================================
 
-\begin{frame}[fragile]{Lab 1 setup}
+\begin{frame}[fragile]{Lab 1 setup \unstable}
 \begin{columns}[T]
 \column{0.5\textwidth}
 \textbf{Option 1 (recommended)}\\ Open the Colab notebook (link on the board), run:
@@ -962,7 +975,7 @@ print(s.model())   # [x = 11]
 pair them with a neighbour or use the online playground. The break can absorb
 remaining setup issues.}
 
-\begin{frame}{Lab 1 tasks (20 min)}
+\begin{frame}{Lab 1 tasks (20 min) \unstable}
 \textbf{Write your prediction before running each query.}
 \begin{enumerate}
   \item Check $x > 10 \wedge x < 20$. What does Z3 return?
@@ -992,7 +1005,7 @@ Break --- 10 minutes\\[4mm]
 \section{Reasoning about programs}
 % ======================================================================
 
-\begin{frame}{Programs are systems too: contracts}
+\begin{frame}{Programs are systems too: contracts \unstable}
 \begin{itemize}
   \item \textbf{Precondition}: what the caller must guarantee before the call.
   \item \textbf{Postcondition}: what the function guarantees after it returns.
@@ -1014,7 +1027,7 @@ Checks are scattered, often redundant & The contract is a specification
 \note{Engineers know defensive programming; build on it. Contracts in practice:
 ACSL for C (Frama-C), JML for Java, built into Dafny, Eiffel and SPARK.}
 
-\begin{frame}{Hoare triples}
+\begin{frame}{Hoare triples \unstable}
 \begin{block}{Notation (Hoare, 1969)}
 \[ \hoare{P}{S}{Q} \]
 If $P$ holds before $S$ runs, \textbf{and $S$ terminates}, then $Q$ holds afterwards.
@@ -1028,7 +1041,7 @@ If $P$ holds before $S$ runs, \textbf{and $S$ terminates}, then $Q$ holds afterw
 \end{itemize}
 \end{frame}
 
-\begin{frame}{Weakest precondition (Dijkstra, 1975)}
+\begin{frame}{Weakest precondition (Dijkstra, 1975) \unstable}
 \begin{block}{Assignment rule}
 \[ \wp(x := e,\; Q) \;=\; Q[e/x] \]
 \small ``replace $x$ by $e$ in the postcondition''
@@ -1051,7 +1064,7 @@ weakest-precondition-style verification conditions and send them to SMT solvers:
 the classical and modern traditions are connected, not opposed. Loops need
 invariants: mention them as ``the hard part of program proofs'' and move on.}
 
-\begin{frame}{From a program to a formula}
+\begin{frame}{From a program to a formula \unstable}
 \begin{columns}[c]
 \column{0.4\textwidth}
 \textbf{Program}
@@ -1075,7 +1088,7 @@ invariants: mention them as ``the hard part of program proofs'' and move on.}
 \end{itemize}
 \end{frame}
 
-\begin{frame}{Is $x + 1 > x$ always true?}
+\begin{frame}{Is $x + 1 > x$ always true? \unstable}
 \question{Answer twice: (a) in mathematics, (b) in C with 32-bit \texttt{int}.}
 \pause
 \vspace{3mm}
@@ -1107,7 +1120,7 @@ hardware does; this is itself an assumption. Compilers can and do exploit UB
 (e.g.\ optimising x + 1 > x to true). Mention this briefly; it returns in the
 debrief.}
 
-\begin{frame}{Exercise: specify \texttt{max(a, b)} (3 min)}
+\begin{frame}{Exercise: specify \texttt{max(a, b)} (3 min) \unstable}
 \textbf{Write a postcondition for} \texttt{r = max(a, b)}.
 \pause
 \vspace{3mm}
@@ -1133,7 +1146,7 @@ mistakes.}
 \section{Lab 2: Verifying a program property}
 % ======================================================================
 
-\begin{frame}[fragile]{Lab 2, Part A: a simple contract (10 min)}
+\begin{frame}[fragile]{Lab 2, Part A: a simple contract (10 min) \unstable}
 \begin{lstlisting}[language=Python]
 x, y = Ints('x y')
 s = Solver()
@@ -1152,7 +1165,7 @@ print(s.check())
 2) sat, with a counterexample such as x = 0, y = 10. 3) Discuss: it depends on
 what we intended. This repeats the max lesson.}
 
-\begin{frame}[fragile]{Lab 2, Part B: back to \texttt{avg} (20 min)}
+\begin{frame}[fragile]{Lab 2, Part B: back to \texttt{avg} (20 min) \unstable}
 \begin{columns}[T]
 \column{0.5\textwidth}
 \textbf{Model 1: mathematical integers}
@@ -1191,7 +1204,7 @@ as\_signed\_long(). Go back to the vote from the start of the session!
 In Z3, / on BitVec is signed division (bvsdiv, truncating like C) and < is signed;
 ULT/UDiv are the unsigned versions.}
 
-\begin{frame}[fragile]{Now run it on a real machine (Godbolt)}
+\begin{frame}[fragile]{Now run it on a real machine (Godbolt) \unstable}
 \begin{columns}[T]
 \column{0.42\textwidth}
 \small Open \godboltlink\ (C, x86-64 gcc, \emph{Execute the code}).\\[2mm]
@@ -1225,7 +1238,7 @@ demo for the x + 1 > x slide: int always(int x){ return x + 1 > x; } compiles to
 ``return 1'' with gcc, even at -O0, because the compiler assumes signed overflow
 never happens; with -fwrapv it performs a real comparison.}
 
-\begin{frame}{The fix, and its hidden assumption}
+\begin{frame}{The fix, and its hidden assumption \unstable}
 \begin{block}{Candidate fix}
 \centering\texttt{return a + (b - a) / 2;}
 \end{block}
@@ -1246,7 +1259,7 @@ The same overflow sat for years in the binary search of Java's standard library
 That is exactly what contracts are for. Ask: ``who must guarantee 0 <= a?'' (the
 caller, by Design by Contract).}
 
-\begin{frame}{Lab 2, Part C (stretch): the traffic light as a transition system}
+\begin{frame}{Lab 2, Part C (stretch): the traffic light as a transition system \unstable}
 \small
 \begin{itemize}
   \item State: $(n, e)$ = (NS green, EW green). Next state: $(n', e')$.
@@ -1273,7 +1286,7 @@ is in the appendix.}
 \section{What did we actually prove?}
 % ======================================================================
 
-\begin{frame}{Back to the five layers}
+\begin{frame}{Back to the five layers \unstable}
 \small
 \begin{tabularx}{\linewidth}{@{}l X@{}}
 \toprule
@@ -1294,7 +1307,7 @@ What else would you want?}
 Is the precondition guaranteed by all callers? Was the specification right?
 Is the compiler correct (CompCert)? Is the hardware correct? Testing on the target.}
 
-\begin{frame}{Assumptions behind every result}
+\begin{frame}{Assumptions behind every result \unstable}
 \begin{itemize}
   \item \textbf{Model fidelity}: in C, signed overflow is \emph{undefined
         behaviour}, not wrap-around. Our bit-vector model is an assumption.
@@ -1315,7 +1328,7 @@ assumptions}. It never guarantees absolute correctness of the real system.
 methods?'' Let students answer: cost, skills, specs, tools. Then mention that
 adoption is growing (AWS, Microsoft, Airbus).}
 
-\begin{frame}{The two stories, revisited}
+\begin{frame}{The two stories, revisited \unstable}
 \scriptsize
 \begin{tabularx}{\linewidth}{@{}l X X@{}}
 \toprule
@@ -1353,7 +1366,7 @@ replacing LZB on Spanish high-speed lines, has been a classic case study for
 formal modelling). Sources: FAA AD 2015-09-07; Euronews and ABC News, 29 Oct
 2026.}
 
-\begin{frame}[fragile]{The same contract in three tools}
+\begin{frame}[fragile]{The same contract in three tools \unstable}
 \begin{columns}[T]
 \column{0.5\textwidth}
 \textbf{ACSL / Frama-C (C)}
@@ -1395,7 +1408,7 @@ integers. This slide ties together Hoare logic, contracts, the landscape and Lab
 \section{Wrap-up}
 % ======================================================================
 
-\begin{frame}{What to remember}
+\begin{frame}{What to remember \unstable}
 \centering
 \begin{tikzpicture}[
   stp/.style={draw=fmblue,fill=fmblue!8,rounded corners,minimum height=9mm,
@@ -1419,7 +1432,7 @@ integers. This slide ties together Hoare logic, contracts, the landscape and Lab
 \end{enumerate}
 \end{frame}
 
-\begin{frame}{Exit ticket (3 min, anonymous)}
+\begin{frame}{Exit ticket (3 min, anonymous) \unstable}
 \begin{enumerate}
   \item What is the difference between a \textbf{model} and a \textbf{system}?
   \item What does \UNSAT\ on $\mathit{Pre} \wedge \mathit{Prog} \wedge
@@ -1432,7 +1445,7 @@ integers. This slide ties together Hoare logic, contracts, the landscape and Lab
 \note{Read the answers after class. They tell you which concept to reinforce if
 you teach this again.}
 
-\begin{frame}{Where to go next}
+\begin{frame}{Where to go next \unstable}
 \small
 \begin{columns}[T]
 \column{0.33\textwidth}
@@ -1470,7 +1483,7 @@ Questions?
 \section*{Appendix: instructor solutions}
 % ======================================================================
 
-\begin{frame}[fragile]{Solutions: Lab 1}
+\begin{frame}[fragile]{Solutions: Lab 1 \unstable}
 \begin{lstlisting}[language=Python,basicstyle=\ttfamily\scriptsize]
 from z3 import *
 x = Int('x')
@@ -1486,7 +1499,7 @@ s = Solver(); s.add(r * r == 2); print(s.check(), s.model())  # sat, r = +/-sqrt
 \end{lstlisting}
 \end{frame}
 
-\begin{frame}[fragile]{Solutions: Lab 2}
+\begin{frame}[fragile]{Solutions: Lab 2 \unstable}
 \begin{lstlisting}[language=Python,basicstyle=\ttfamily\scriptsize]
 # Part A
 x, y = Ints('x y')
@@ -1508,7 +1521,7 @@ s = Solver(); s.add(0 <= a, a <= b, Not(And(a <= r2, r2 <= b))); print(s.check()
 \end{lstlisting}
 \end{frame}
 
-\begin{frame}[fragile]{Solutions: Lab 2, Part C (traffic light)}
+\begin{frame}[fragile]{Solutions: Lab 2, Part C (traffic light) \unstable}
 \begin{lstlisting}[language=Python,basicstyle=\ttfamily\scriptsize]
 n, e, n2, e2 = Bools('n e n2 e2')     # NS green, EW green, and next state
 Inv = lambda n, e: Not(And(n, e))
