@@ -1,0 +1,897 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+
+% \setbeameroption{show notes on second screen=right}   % dual screen
+% \setbeameroption{show notes}                          % notes as extra pages
+
+\usetheme[progressbar=frametitle,numbering=fraction]{metropolis}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,automata,shapes.geometric,calc}
+
+% ---------- Colors -----------------------------------------------------
+\definecolor{fmblue}{HTML}{1F4E79}
+\definecolor{fmorange}{HTML}{C55A11}
+\definecolor{fmgreen}{HTML}{2E7D32}
+\definecolor{fmred}{HTML}{B71C1C}
+\definecolor{fmgray}{HTML}{F2F2F2}
+\setbeamercolor{alerted text}{fg=fmorange}
+\setbeamercolor{block title}{bg=fmblue!15,fg=fmblue}
+\setbeamercolor{block body}{bg=fmgray}
+
+% ---------- Code listings ---------------------------------------------
+\lstdefinestyle{fm}{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{fmblue}\bfseries,
+  commentstyle=\color{fmgreen}\itshape,
+  stringstyle=\color{fmorange},
+  showstringspaces=false,
+  columns=fullflexible,
+  keepspaces=true,
+  frame=single,
+  rulecolor=\color{black!20},
+  backgroundcolor=\color{fmgray},
+  xleftmargin=2pt,xrightmargin=2pt,
+  aboveskip=4pt,belowskip=4pt
+}
+\lstset{style=fm}
+\lstdefinelanguage{acsl}[]{C}{morekeywords={requires,ensures,result}}
+\lstdefinelanguage{dafny}{
+  morekeywords={method,returns,requires,ensures,int,var},
+  sensitive=true, morecomment=[l]{//}}
+
+% ---------- Shortcuts --------------------------------------------------
+\newcommand{\G}{\mathbf{G}}
+\newcommand{\F}{\mathbf{F}}
+\newcommand{\hoare}[3]{\{#1\}\;#2\;\{#3\}}
+\renewcommand{\wp}{\mathit{wp}}
+\newcommand{\pfun}{\mathrel{\ooalign{\hfil$\mapstochar\mkern5mu$\hfil\cr$\to$\cr}}}
+\newcommand{\SAT}{\textcolor{fmgreen}{\textsf{SAT}}}
+\newcommand{\UNSAT}{\textcolor{fmred}{\textsf{UNSAT}}}
+\newcommand{\question}[1]{\begin{alertblock}{Question for you}#1\end{alertblock}}
+\newcommand{\timing}[1]{\hfill{\scriptsize\color{black!50}[#1]}}
+% ---------- Review status of each slide (shown next to the frame title) ----
+%  \stable   = green tick: slide approved, keep as is
+%  \unstable = red cross : slide will be improved or removed
+%  Set \showstatusfalse to hide all marks (e.g. for the real lecture).
+\usepackage{pifont}
+\newif\ifshowstatus
+\showstatusfalse
+\newcommand{\statusbadge}[2]{\ifshowstatus\hspace{0.6em}\tikz[baseline=-0.65ex]
+  \node[circle,fill=#1,draw=white,line width=0.6pt,text=white,inner sep=1pt,
+        font=\scriptsize]{#2};\fi}
+\newcommand{\stable}{\statusbadge{fmgreen}{\ding{51}}}
+\newcommand{\unstable}{\statusbadge{fmred}{\ding{55}}}
+
+% Godbolt short link for the avg example (without https://)
+\newcommand{\godboltavg}{godbolt.org/z/dEqx9c3be}
+\newcommand{\godboltlink}{\href{https://\godboltavg}{\texttt{\godboltavg}}}
+
+% ---------- Title ------------------------------------------------------
+\title{From Requirements to Proofs}
+\subtitle{An Introduction to Formal Methods}
+\author{Dr.\ Salim Yahia Kissi}
+\institute{5th-year Engineering --- 3-hour session with labs}
+\date{}
+
+\begin{document}
+
+% ======================================================================
+\maketitle
+\note{Welcome the students and introduce yourself in one sentence (PhD on formal
+verification of embedded software; daily tools: C, Clang/LLVM, Z3). Then
+start from what students already know: how software is built and tested.}
+
+\begin{frame}{Where we start: how software is built and checked \unstable}
+\begin{columns}[c]
+\column{0.55\textwidth}
+\centering
+\begin{tikzpicture}[
+  st/.style={draw=fmblue,fill=fmblue!8,rounded corners,minimum width=2.3cm,
+             minimum height=6mm,font=\scriptsize,align=center},
+  ts/.style={draw=fmorange,fill=fmorange!12,rounded corners,minimum width=2.3cm,
+             minimum height=6mm,font=\scriptsize,align=center},
+  arr/.style={-{Stealth},thick,black!55},
+  chk/.style={-{Stealth},dashed,black!40}]
+\node[st] (req)  at (0,2.4)   {Requirements};
+\node[st] (arch) at (0.45,1.4) {Architecture};
+\node[st] (des)  at (0.9,0.4)  {Detailed design};
+\node[st,fill=black!8,draw=black!50] (code) at (2.45,-0.6) {Code};
+\node[ts] (unit) at (4.0,0.4)  {Unit tests};
+\node[ts] (int)  at (4.45,1.4) {Integration tests};
+\node[ts] (sys)  at (4.9,2.4)  {System tests};
+\draw[arr] (req) -- (arch);
+\draw[arr] (arch) -- (des);
+\draw[arr] (des) -- (code);
+\draw[arr] (code) -- (unit);
+\draw[arr] (unit) -- (int);
+\draw[arr] (int) -- (sys);
+\draw[chk] (sys) -- node[above,font=\tiny,text=black!60]{checked against} (req);
+\draw[chk] (int) -- (arch);
+\draw[chk] (unit) -- (des);
+\node[font=\scriptsize,text=fmblue] at (0.2,-0.6) {specify};
+\node[font=\scriptsize,text=fmorange] at (4.7,-0.6) {test};
+\end{tikzpicture}
+\column{0.45\textwidth}
+\small
+\begin{itemize}
+  \item Software now drives cars, planes, trains, medical devices and the cloud.
+  \item We gain confidence through reviews, analysis and \textbf{testing} at several levels of the V.
+  \item Tests check the cases \emph{we thought of}.
+  \item Testing samples selected executions; \alert{some faults may remain}, sometimes in
+        safety-critical systems.
+\end{itemize}
+\end{columns}
+\vspace{1mm}
+\begin{block}{Today}
+A complementary way to gain confidence: \textbf{formal methods}, that is,
+reasoning mathematically about the behaviours described by a model, under explicit assumptions.
+\end{block}
+\end{frame}
+\note{A gentle start, two minutes. Ask: ``Who has written unit tests? Who has
+seen a bug reach production anyway?'' Most hands go up for both. Walk down and up
+the V: the left branch specifies, the right branch tests, and each test level is
+checked against the matching specification. Two ideas to plant without
+developing them: (1) testing checks samples, not all cases (we will count the
+cases with avg in a few minutes); (2) everything on the right depends on the
+left being precise; formal methods mostly act on the left branch and on the
+code. Transition: ``What happens when a failure escapes all these checks? Two
+stories.''}
+
+\begin{frame}{When things go wrong: a software counter}
+\begin{columns}[T]
+\column{0.58\textwidth}
+\textbf{Boeing 787 Dreamliner, 2015}\\[1mm]
+\small The US Federal Aviation Administration (FAA) issued an
+airworthiness directive after identifying a condition in which continuously
+powered generator control units could simultaneously enter failsafe mode
+after 248 days of continuous power.
+\column{0.37\textwidth}
+\begin{block}{Why it matters}
+A software counter can behave correctly for a long time and still reach a
+boundary that was not handled safely.
+\end{block}
+\end{columns}
+\vspace{2mm}
+\question{What assumptions about numeric values and time might be hidden in software?}
+\end{frame}
+\note{Keep the account factual. The FAA documented a software counter overflow
+after 248 days; do not state a counter width unless you have a source that
+establishes it. This example motivates boundary conditions and machine
+arithmetic, which return in Lab 2. Reference: FAA Airworthiness Directive
+2015-09-07 concerning Boeing 787 generator control units.}
+
+\begin{frame}{By the end of today, you will be able to\dots \stable}
+\begin{enumerate}
+  \item \textbf{Explain} the difference between a system, its model, a property,
+        a verification procedure, and the conclusion we draw.
+  \item \textbf{Translate} a requirement written in English into a logical
+        formula, including ``always'' and ``eventually''.
+  \item \textbf{Interpret} the answers \SAT\ and \UNSAT\ of a solver correctly.
+  \item \textbf{Use} Z3 to check a program property and \textbf{read} a
+        counterexample.
+  \item \textbf{Distinguish} mathematical integers from machine integers.
+  \item \textbf{Identify} the assumptions and limits of a verification result.
+\end{enumerate}
+\end{frame}
+\note{Read the verbs aloud (explain, translate, interpret, use, distinguish,
+identify): they show that today is about doing, not only listening. Come back to
+this slide at the end if time allows.}
+
+\begin{frame}{Today's plan \stable}
+\small
+\begin{tabularx}{\linewidth}{@{}l X l@{}}
+\toprule
+\textbf{Time} & \textbf{Block} & \textbf{Format}\\
+\midrule
+0:00--0:05 & Introduction: why correctness matters & discussion \\
+0:05--0:12 & Is this function correct? & discussion \\
+0:12--0:32 & What are formal methods, and where are they used? & lecture \\
+0:32--0:47 & Before reasoning, we must represent & lecture + pairs \\
+0:47--0:53 & The landscape of notations & lecture \\
+0:53--1:15 & Logic and properties & lecture + exercises \\
+1:15--1:35 & \textcolor{fmorange}{Lab 1: satisfiability with Z3} & hands-on \\
+1:35--1:45 & Break & \\
+1:45--2:05 & Reasoning about programs & lecture + exercises \\
+2:05--2:40 & \textcolor{fmorange}{Lab 2: verifying a program property} & hands-on \\
+2:40--2:53 & What did we actually prove? & discussion \\
+2:53--3:00 & Wrap-up and exit ticket & \\
+\bottomrule
+\end{tabularx}
+\end{frame}
+\note{Show the plan briefly. Point out that there are two labs, and that the first
+one is before the break. Do not read the table.}
+
+% ======================================================================
+\section{Is this function correct?}
+% ======================================================================
+
+\begin{frame}[fragile]{A tiny function \stable}
+\begin{lstlisting}[language=C,basicstyle=\ttfamily\Large]
+int avg(int a, int b) {
+    return (a + b) / 2;
+}
+\end{lstlisting}
+\vspace{4mm}
+\textbf{Requirement:} for $a \le b$, the result lies between $a$ and $b$.
+\vspace{4mm}
+\question{Is this function correct? Vote: yes / no / it depends.}
+\end{frame}
+\note{Let students vote with hands. Do NOT reveal the answer. Write the vote count
+on the board: we will come back to it in Lab 2. Most students will vote ``yes''.}
+
+\begin{frame}{Let's test it \stable}
+\centering
+\begin{tabular}{rrrc}
+\toprule
+$a$ & $b$ & \texttt{avg(a,b)} & between? \\
+\midrule
+2 & 4 & 3 & \textcolor{fmgreen}{\checkmark} \\
+$-6$ & 10 & 2 & \textcolor{fmgreen}{\checkmark} \\
+0 & 0 & 0 & \textcolor{fmgreen}{\checkmark} \\
+7 & 8 & 7 & \textcolor{fmgreen}{\checkmark} \\
+$-100$ & $-1$ & $-50$ & \textcolor{fmgreen}{\checkmark} \\
+\bottomrule
+\end{tabular}
+
+\vspace{5mm}
+\begin{itemize}
+  \item All tests pass. \pause
+  \item How many input pairs exist for 32-bit \texttt{int}? \pause
+        $\;2^{32}\times 2^{32} = 2^{64} \approx 1.8\times 10^{19}$.
+  \item At $10^9$ tests per second: about \alert{585 years}.
+\end{itemize}
+\vfill
+{\small Run these tests yourself: \godboltlink}
+\end{frame}
+\note{Ask students to propose tests first and write them on the board, then show
+these. Key message: testing samples the behaviours, it does not cover them all.
+Dijkstra (1970): ``Program testing can be used to show the presence of bugs, but
+never to show their absence.'' Keep the bug secret: ``We will find out in Lab 2,
+with a machine that reasons rather than tests.''}
+
+% ======================================================================
+\section{What are formal methods?}
+% ======================================================================
+
+\begin{frame}{Correct with respect to \emph{what}? \stable}
+\question{What would it mean to \emph{prove} that \texttt{avg} is correct?}
+\pause
+\vspace{3mm}
+To prove anything, we need three precise ingredients:
+\begin{enumerate}
+  \item A precise description of \textbf{what the system does}
+        (here: the meaning of C code on a given machine).
+  \item A precise statement of \textbf{what it should do}
+        (here: $a \le b \Rightarrow a \le \mathit{result} \le b$).
+  \item A \textbf{rigorous way to reason} from 1 to 2.
+\end{enumerate}
+\vspace{2mm}
+\begin{block}{Idea}
+Formal methods provide these three ingredients.
+\end{block}
+\end{frame}
+\note{Let students struggle with the question for 30 seconds. Typical answers:
+``it gives the right answer''. Push back: ``right according to whom? for which
+inputs? on which machine?'' This motivates precision.}
+
+\begin{frame}{Formal methods: a working definition \stable}
+\begin{block}{Definition}
+Formal methods are mathematically based techniques for
+\alert{specifying, modelling and reasoning about systems}.
+They use precise representations, well-defined semantics and rigorous
+reasoning principles to establish whether stated properties hold.
+\end{block}
+\vspace{2mm}
+\textbf{What makes a method \emph{formal}?}
+\begin{itemize}
+  \item \textbf{Syntax}: what is a well-formed description?
+  \item \textbf{Semantics}: what exactly does a description mean?
+  \item \textbf{Reasoning}: how do we derive conclusions from the model and assumptions?
+\end{itemize}
+\vspace{2mm}
+\small
+Formal methods are \emph{not} ``just maths homework'', and \emph{not} a synonym
+for programming. They are where \textbf{logic} and \textbf{mathematics} meet
+\textbf{engineering} through \textbf{computer science}.
+\end{frame}
+\note{``Mathematical reasoning'' here means deriving conclusions that follow
+necessarily from precise premises, not computing numbers. Contrast with an
+informal argument (``I think it works because...''). Emphasise that the reasoning
+can be checked mechanically, which is what makes tools possible.}
+
+\begin{frame}{A family of techniques, not one technique \stable}
+\centering
+\begin{tikzpicture}[
+  every node/.style={font=\small},
+  box/.style={draw=fmblue,fill=fmblue!8,rounded corners,minimum width=3.2cm,
+              minimum height=8mm,align=center},
+  eng/.style={draw=fmorange,fill=fmorange!10,rounded corners,text width=10.4cm,
+              minimum height=10mm,align=center}]
+\node[box] (spec) {Formal specification\\[-1pt]\scriptsize precise \emph{what}};
+\node[box,right=4mm of spec] (mc) {Model checking\\[-1pt]\scriptsize explore all states};
+\node[box,right=4mm of mc] (ded) {Deductive verification\\[-1pt]\scriptsize prove with rules};
+\node[box,below=4mm of spec] (sa) {Static analysis\\[-1pt]\scriptsize analyse code w/o running};
+\node[box,right=4mm of sa] (ref) {Refinement\\[-1pt]\scriptsize abstract $\to$ concrete};
+\node[box,right=4mm of ref] (thm) {Interactive proof\\[-1pt]\scriptsize human-guided};
+\node[eng,below=6mm of ref] (smt) {\textbf{Automated reasoning engines: SAT / SMT solvers}\\[-1pt]
+  \scriptsize e.g.\ Z3 \;$\leftarrow$ \emph{today's labs}};
+\draw[-{Stealth},fmorange,thick] (smt.north) ++(-4cm,0) -- ++(0,0.4);
+\draw[-{Stealth},fmorange,thick] (smt.north) -- (ref.south);
+\draw[-{Stealth},fmorange,thick] (smt.north) ++(4cm,0) -- ++(0,0.4);
+\end{tikzpicture}
+\vspace{3mm}
+
+\small These are \textbf{not} mutually exclusive: static analysers use formal
+reasoning, and SMT solvers power model checkers, program verifiers and analysers.
+\end{frame}
+\note{Present the map in 30 seconds; the next three slides open the boxes two by
+two. The key point is the bottom bar: SMT solvers are an engine used by many
+techniques. This justifies the choice of Z3 for the labs.}
+
+% \begin{frame}{Inside the family (1/3): say precisely, then refine \unstable}
+% \begin{columns}[T]
+% \column{0.49\textwidth}
+% \begin{block}{Formal specification}
+% \footnotesize
+% \textbf{Idea.} Write \emph{what} the system must do in a notation with a
+% precise meaning, before (or without) writing code.\\
+% \textbf{You get.} Ambiguities and contradictions found early; a spec that
+% tools can type-check, animate and analyse.\\
+% \textbf{Example.} ``The crossroads is safe'' becomes the invariant
+% $\neg(\mathit{ns\_green} \wedge \mathit{ew\_green})$.\\
+% \textbf{Limit.} Removes \emph{ambiguity}, not \emph{mistakes}: we may
+% precisely specify the wrong thing.\\
+% \textbf{Tools.} TLA+, Alloy, B, Z.
+% \end{block}
+% \column{0.49\textwidth}
+% \begin{block}{Refinement}
+% \footnotesize
+% \textbf{Idea.} Go from the abstract spec to code in small steps. Each step
+% adds detail and must be \emph{proved} to keep the promises of the previous
+% one (``proof obligations'').\\
+% \textbf{You get.} Code that is correct \emph{by construction} with respect to
+% the abstract spec.\\
+% \textbf{Example.} ``never both green'' $\to$ 4-state cycle with all-red
+% phases $\to$ C code.\\
+% \textbf{Limit.} A heavy, disciplined process that needs training.\\
+% \textbf{Tools.} B method (Atelier B), Event-B (Rodin).
+% \end{block}
+% \end{columns}
+% \end{frame}
+% \note{Background for you. A formal specification is a mathematical description of
+% the required behaviour: state variables, invariants, operations with pre- and
+% postconditions (in B or Z), or a state machine with properties (in TLA+).
+% Benefit: writing it forces questions that natural language hides (``what
+% happens if both buttons are pressed?''). TLA+ and Alloy also come with automatic
+% checkers that explore small instances, so a spec can be tested before any code
+% exists: this is how AWS uses TLA+.
+% Refinement, typical of the B method: you write an abstract machine (what), then
+% refinements that replace abstract data and nondeterminism by concrete
+% algorithms (how), until the last level is close to code and can be translated to
+% C or Ada. For each step the tool generates proof obligations: ``every behaviour
+% of the concrete level is allowed by the abstract level, and the invariant is
+% preserved''. Most are discharged automatically; the rest are proved
+% interactively. The Paris Métro Line 14 software was developed this way (see the
+% ``where used'' slide).
+% Validation vs verification: a spec can be precise and wrong. This is the
+% lesson of the max exercise later.}
+
+% \begin{frame}{Inside the family (2/3): explore the model, analyse the code \unstable}
+% \begin{columns}[T]
+% \column{0.49\textwidth}
+% \begin{block}{Model checking}
+% \footnotesize
+% \textbf{Idea.} Build a \emph{finite} model (states + transitions) and let the
+% tool visit \emph{every} reachable state to check a property such as
+% ``always'' or ``eventually''.\\
+% \textbf{You get.} ``Holds'', or a \alert{counterexample trace}: the exact
+% sequence of steps that leads to the bad state.\\
+% \textbf{Example.} Traffic light: can both directions be green? (later)\\
+% \textbf{Limit.} State explosion: $n$ Boolean variables give up to $2^n$
+% states.\\
+% \textbf{Tools.} SPIN, NuSMV/nuXmv, UPPAAL (timed), TLC (TLA+), CBMC (C code).
+% \end{block}
+% \column{0.49\textwidth}
+% \begin{block}{Static analysis}
+% \footnotesize
+% \textbf{Idea.} Analyse the source code \emph{without running it}, covering all
+% executions at once by \emph{over-approximation} (abstract interpretation).\\
+% \textbf{You get.} The places where a run-time error \emph{may} happen:
+% overflow, division by zero, out-of-bounds access, null pointer.\\
+% \textbf{Example.} On \texttt{avg}: ``\texttt{a + b} may overflow''.\\
+% \textbf{Limit.} Sound tools raise \emph{false alarms}; fast bug finders may
+% \emph{miss} bugs.\\
+% \textbf{Tools.} Astrée, Frama-C/Eva, Polyspace (sound); Infer, Clang Static
+% Analyzer (bug finders).
+% \end{block}
+% \end{columns}
+% \end{frame}
+% \note{Background for you. Model checking (Clarke, Emerson and Sifakis, Turing
+% Award 2007): the input is a model with a finite number of states, often written
+% in a dedicated language (Promela for SPIN, SMV for NuSMV), and a temporal-logic
+% property (LTL or CTL, introduced later in this session). The tool is
+% push-button: it explores the reachable states explicitly or symbolically (BDDs,
+% SAT/SMT). Its killer feature is the counterexample: a concrete trace engineers
+% can replay. Main limit: the number of states grows exponentially with the
+% number of variables and processes, so models must be abstract. Bounded model
+% checking (CBMC for C) unrolls the program k steps and asks a SAT/SMT solver:
+% this is the bridge to your SMT world.
+% Static analysis by abstract interpretation (Cousot and Cousot, 1977): instead of
+% running the program on concrete values, the analyser computes, for each program
+% point, an abstract value (for example an interval [lo, hi]) that contains every
+% possible concrete value. If the interval of a+b fits in int, overflow is
+% impossible for all inputs; if not, the tool raises an alarm, which may be a real
+% bug or a false alarm due to the approximation. ``Sound'' means no error is ever
+% missed (Astrée, Polyspace, Frama-C/Eva); bug finders (Infer, Clang Static
+% Analyzer, Coverity) trade soundness for speed and few false alarms. Most
+% students have already used a linter: this is its rigorous big brother.}
+
+% \begin{frame}{Inside the family (3/3): prove \unstable}
+% \begin{columns}[T]
+% \column{0.49\textwidth}
+% \begin{block}{Deductive verification}
+% \footnotesize
+% \textbf{Idea.} Annotate the code with \emph{contracts} (pre/postconditions,
+% loop invariants); the tool turns them into formulas for an \textbf{SMT
+% solver}.\\
+% \textbf{You get.} A proof that the code meets its contract \emph{for all
+% inputs}, or a failed proof obligation.\\
+% \textbf{Example.} \texttt{avg} with \texttt{requires}/\texttt{ensures}:
+% Lab 2 does this by hand.\\
+% \textbf{Limit.} Writing good specs and loop invariants takes skill; the solver
+% may time out.\\
+% \textbf{Tools.} Frama-C/WP, Why3, Dafny, SPARK, KeY.
+% \end{block}
+% \column{0.49\textwidth}
+% \begin{block}{Interactive proof}
+% \footnotesize
+% \textbf{Idea.} An engineer writes the proof in a \emph{proof assistant}; the
+% machine checks every step with a small trusted kernel.\\
+% \textbf{You get.} Machine-checked proofs of statements too hard for automatic
+% tools.\\
+% \textbf{Example.} A whole C compiler (CompCert) and an OS microkernel (seL4)
+% proved correct.\\
+% \textbf{Limit.} Effort measured in \emph{person-years}; needs experts.\\
+% \textbf{Tools.} Rocq (formerly Coq), Isabelle/HOL, Lean.
+% \end{block}
+% \end{columns}
+% \end{frame}
+% \note{Deductive verification is your field: one or two sentences are enough here,
+% since the ``Reasoning about programs'' block and Lab 2 develop it.
+% Interactive proof, background for you: in a proof assistant you state a theorem
+% (for example ``the compiled code behaves like the source program'') and build
+% the proof step by step with tactics; the assistant checks each step against the
+% rules of logic, so you only need to trust its small kernel. It handles
+% statements that are beyond automatic solvers (induction over programs, full
+% functional correctness), at the cost of a lot of human work. Modern assistants
+% call SMT solvers to automate small steps (Sledgehammer in Isabelle), so the
+% boundary with deductive verification is blurry. CompCert was proved in Coq
+% (now Rocq), seL4 in Isabelle/HOL.}
+
+% \begin{frame}{The six techniques at a glance \unstable}
+% \scriptsize
+% \renewcommand{\arraystretch}{1.15}
+% \begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}p{3.6cm}
+%   >{\raggedright\arraybackslash}X l@{}}
+% \toprule
+% \textbf{Technique} & \textbf{When in the lifecycle} & \textbf{Automation} &
+%   \textbf{Effort} \\
+% \midrule
+% Formal specification & Requirements, design & Type-checking, animation &
+%   Medium \\
+% Refinement & Design $\to$ code & Most proof obligations automatic & High \\
+% Model checking & Design (protocols, concurrency) & Push-button, once the model
+%   is built & Low--medium \\
+% Static analysis & Implementation, every build & Push-button; alarms to review
+%   & Low \\
+% Deductive verification & Implementation (critical functions) & Automatic once
+%   contracts are written & Medium--high \\
+% Interactive proof & Most critical components & Human-guided, machine-checked
+%   & Very high \\
+% \midrule
+% \multicolumn{4}{@{}l}{\emph{Maintenance}: after each change, re-run the tools;
+%   proofs are re-checked automatically.} \\
+% \multicolumn{4}{@{}l}{\emph{Underneath most of them}: automated reasoning
+%   engines, \alert{SAT/SMT solvers (Z3)}.} \\
+% \bottomrule
+% \end{tabularx}
+% \vspace{2mm}
+
+% \small More effort buys stronger guarantees: industry \textbf{combines}
+% techniques and spends the most effort where failure costs the most.
+% \end{frame}
+% \note{The effort column is relative and indicative, not a measurement: it depends
+% heavily on the size of the system and the experience of the team. Read the
+% table by rows: each technique answers a question at a given phase. Message for
+% engineers: formal methods are not all-or-nothing; a team can start with static
+% analysis on every build and keep deductive proof or interactive proof for the
+% few components where a failure is unacceptable. We return to cost at the end.}
+
+\begin{frame}{Testing and verification: complementary \stable}
+\small
+\begin{tabularx}{\linewidth}{@{}l X X@{}}
+\toprule
+& \textbf{Testing} & \textbf{Formal verification} \\
+\midrule
+Question & Does it work on \emph{these} inputs? & Does it work on \emph{all}
+  inputs \emph{of the model}? \\
+Object & An implementation in selected conditions & A model or implementation, under a defined semantics \\
+Result & Finds bugs; cannot show their absence & Proof or counterexample,
+  \textcolor{fmorange}{under explicit assumptions} \\
+Cost & Cheap to start & Needs precise specs and expertise \\
+Blind spot & Untested inputs & Gap between model and reality \\
+\bottomrule
+\end{tabularx}
+\vspace{4mm}
+\begin{block}{Take-away}
+Use both. Formal methods shift error detection earlier; testing remains necessary.
+\end{block}
+\end{frame}
+\note{Insist on the last row: each approach has a blind spot. This prepares the
+debrief at the end of the session.}
+
+\begin{frame}{Where formal methods are used}
+\small
+\begin{columns}[T]
+\column{0.5\textwidth}
+\textbf{Railways}\\ Paris Métro Line 14: the B method was used in the
+development of safety-critical control software.\\[3mm]
+\textbf{Aviation}\\ Astrée static analysis was used to analyse
+flight-control software for run-time errors.
+\column{0.5\textwidth}
+\textbf{Cloud systems}\\ Amazon Web Services has reported using TLA+
+to reason about distributed systems.\\[3mm]
+\textbf{Systems software}\\ The seL4 microkernel has a machine-checked
+formal verification of important correctness and security properties.
+\end{columns}
+\end{frame}
+\note{References to check before the session: Behm et al., ``Météor: A Successful
+Application of B in a Large Project'', FM 1999. Cousot et al., ``The ASTRÉE
+Analyzer'', ESOP 2005. Havelund et al., ``Formal Analysis of the Remote Agent
+Before and After Flight'', 2000. Newcombe et al., ``How Amazon Web Services Uses
+Formal Methods'', CACM 2015. Klein et al., ``seL4'', SOSP 2009. Leroy,
+``Formal Verification of a Realistic Compiler'', CACM 2009.}
+
+% ======================================================================
+\section{Before reasoning, we must represent}
+% ======================================================================
+
+\begin{frame}{Can we apply formal methods directly to any system? \unstable}
+\question{Can we apply a formal method directly to a real crossroads with traffic lights?}
+\pause
+\vspace{3mm}
+\begin{itemize}
+  \item No: mathematics reasons about \textbf{mathematical objects}, not about
+        poles, bulbs, cars and drivers.
+  \item Real problems start \textbf{informally}: natural language, diagrams,
+        observations, requirements.
+  \item We first build a \textbf{representation} of the \alert{relevant} aspects:
+  \begin{itemize}\small
+    \item logical formulas, predicates, state machines, transition systems,
+    \item program code with its formal semantics,
+    \item pre/postconditions, invariants, temporal properties.
+  \end{itemize}
+  \item We do \textbf{not} formalise everything: only what the property needs.
+\end{itemize}
+\end{frame}
+\note{Important nuance: not every formal method needs a dedicated specification
+language (e.g.\ a C program already has a semantics), and we never formalise
+the whole world, only the aspects relevant to the analysis.}
+
+\begin{frame}{Five layers you must keep apart \unstable}
+\centering
+\begin{tikzpicture}[
+  layer/.style={draw,rounded corners,minimum width=3.4cm,minimum height=11mm,
+                align=center,font=\small},
+  arr/.style={-{Stealth},thick}]
+\node[layer,fill=black!8] (sys) {\textbf{1. Real system}\\\scriptsize the crossroads};
+\node[layer,fill=fmblue!12,right=16mm of sys] (mod) {\textbf{2. Model}\\\scriptsize states + transitions};
+\node[layer,fill=fmblue!12,right=10mm of mod] (prop) {\textbf{3. Property}\\\scriptsize $\G\,\neg(\mathit{ns}\wedge\mathit{ew})$};
+\node[layer,fill=fmorange!15,below=10mm of prop] (proc) {\textbf{4. Procedure}\\\scriptsize solver, model checker};
+\node[layer,fill=fmgreen!15,below=10mm of mod] (res) {\textbf{5. Conclusion}\\\scriptsize holds / counterexample};
+\draw[arr] (sys) -- node[above,font=\scriptsize]{abstraction} (mod);
+\draw[arr,dashed] (mod) -- (prop);
+\draw[arr] (mod) -- (proc);
+\draw[arr] (prop) -- (proc);
+\draw[arr] (proc) -- (res);
+\draw[arr,dashed,fmred] (res.south) -- ++(0,-0.45) -| node[pos=0.25,below,font=\scriptsize,text=fmred]
+  {valid for the \emph{model}; does it transfer to the real system?} (sys.south);
+\end{tikzpicture}
+\vspace{3mm}
+
+\small The dashed arrow is where most real-world mistakes hide.
+\end{frame}
+\note{This is the backbone of the whole session. Draw it on the board and leave it
+there. We will come back to it in Lab 2 and in the debrief. A result (layer 5)
+speaks about the model (layer 2) and the property (layer 3), not directly about
+the real system (layer 1).}
+
+\begin{frame}{The traffic light: from requirement to model \unstable}
+\begin{columns}[c]
+\column{0.42\textwidth}
+\small
+\textbf{Informal requirement}\\
+``The crossroads must be safe.''\\[3mm]
+\textbf{More precise}\\
+``The north--south and east--west lights must never be green at the same
+time.''\\[3mm]
+\textbf{Model variables}\\
+$\mathit{ns\_green} \in \{\top,\bot\}$\\
+$\mathit{ew\_green} \in \{\top,\bot\}$
+\column{0.58\textwidth}
+\centering
+\begin{tikzpicture}[->,>=Stealth,node distance=2.5cm,
+  every state/.style={minimum size=14mm,font=\scriptsize,align=center,fill=fmblue!8},
+  every edge/.style={draw,thick},font=\scriptsize]
+\node[state,initial,initial text={},fill=fmgreen!20] (s1) {NS green\\EW red};
+\node[state,right=17mm of s1] (s2) {all red\\(EW next)};
+\node[state,below=9mm of s2,fill=fmgreen!20] (s3) {NS red\\EW green};
+\node[state,below=9mm of s1] (s4) {all red\\(NS next)};
+\path (s1) edge node[above]{NS to red} (s2)
+      (s2) edge node[right]{EW to green} (s3)
+      (s3) edge node[below]{EW to red} (s4)
+      (s4) edge node[left]{NS to green} (s1);
+\end{tikzpicture}
+\end{columns}
+\end{frame}
+\note{Walk around the cycle with your finger. The fourth combination of the two
+variables (both green) is the dangerous state. It does not appear in the diagram:
+the question formal methods answer is whether we can be sure it is never reached,
+for every possible sequence of events. Note the all-red phases: real controllers
+use them as a safety margin.}
+
+\begin{frame}{What does our model \emph{not} know? \unstable}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\textbf{Ignored on purpose}
+\begin{itemize}\small
+  \item the yellow light
+  \item durations and timing
+  \item pedestrians and push buttons
+  \item bulb failures, power cuts
+  \item drivers who run a red light
+\end{itemize}
+\column{0.5\textwidth}
+\textbf{Consequence}
+\begin{itemize}\small
+  \item A proof is valid \emph{for this model}.
+  \item Driver behaviour is outside this controller model; the proof says
+        nothing about whether drivers obey signals.
+  \item Choosing what to model \alert{is an engineering decision}.
+\end{itemize}
+\end{columns}
+\vspace{5mm}
+\begin{exampleblock}{Pair exercise (5 min)}
+In pairs: (1) rewrite ``the crossroads must work well'' as two or three precise
+requirements; (2) list one thing your model ignores that could matter.
+\end{exampleblock}
+\end{frame}
+\note{Collect two or three answers. Typical good answers: ``never green in both
+directions'', ``a yellow light always comes between green and red'', ``each
+direction eventually gets green''. Use the last one to announce liveness
+properties later.}
+
+
+
+% ======================================================================
+\section{Logic and properties}
+% ======================================================================
+
+\begin{frame}{Propositions and predicates \unstable}
+\begin{itemize}
+  \item A \textbf{proposition} is a statement that is true or false:
+        \quad $\mathit{ns\_green}$, \quad $\mathit{ew\_green}$.
+  \item A \textbf{predicate} depends on variables:
+        \quad $x > 10$, \quad $a \le r \le b$.
+  \item Connectives: $\neg$ (not), $\wedge$ (and), $\vee$ (or),
+        $\to$ (implies).
+\end{itemize}
+\vspace{3mm}
+\textbf{Translating requirements}
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Natural language & Logic \\
+\midrule
+``Never both green.'' &
+  $\neg(\mathit{ns\_green} \wedge \mathit{ew\_green})$ \\
+``If NS is green, then EW is not green.'' &
+  $\mathit{ns\_green} \to \neg\mathit{ew\_green}$ \\
+``The result lies between $a$ and $b$.'' & $a \le r \wedge r \le b$ \\
+``$x$ is greater than 10 and less than 20.'' & $x > 10 \wedge x < 20$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{frame}
+
+\begin{frame}{The implication trap \unstable}
+\begin{columns}[c]
+\column{0.4\textwidth}
+\centering
+\begin{tabular}{cc|c}
+$A$ & $B$ & $A \to B$ \\
+\midrule
+$\top$ & $\top$ & $\top$ \\
+$\top$ & $\bot$ & \alert{$\bot$} \\
+$\bot$ & $\top$ & $\top$ \\
+$\bot$ & $\bot$ & $\top$ \\
+\end{tabular}
+\column{0.6\textwidth}
+\begin{itemize}
+  \item $A \to B$ is false \textbf{only} when $A$ is true and $B$ is false.
+  \item If $A$ is false, $A \to B$ is \textbf{true} (``vacuous truth'').
+  \item $A \to B \;\equiv\; \neg A \vee B$
+  \item $\neg(A \to B) \;\equiv\; A \wedge \neg B$ \quad\alert{(remember this!)}
+\end{itemize}
+\end{columns}
+\vspace{4mm}
+\question{NS is red and EW is green. Is
+$\mathit{ns\_green}\to\neg\mathit{ew\_green}$ true in this state?}
+\end{frame}
+\note{Answer: yes, it is true, because the premise (NS green) is false. Students often think
+an implication is false when its premise is false. The last equivalence is the key
+to the ``negation trick'' a few slides later.}
+
+\begin{frame}{Quantifiers (just enough) \unstable}
+\begin{itemize}
+  \item $\forall x.\; P(x)$: ``for \textbf{all} $x$, $P(x)$ holds''
+  \item $\exists x.\; P(x)$: ``there \textbf{exists} an $x$ such that $P(x)$''
+  \item Duality: \quad $\neg\,\forall x.\,P(x) \;\equiv\; \exists x.\,\neg P(x)$
+\end{itemize}
+\vspace{3mm}
+\begin{block}{Why we care}
+``The property holds for all inputs'' is a $\forall$ statement.\\
+``There is a bad input'' is an $\exists$ statement.\\
+A solver is very good at answering \emph{$\exists$} questions.
+\end{block}
+\end{frame}
+
+\begin{frame}{Satisfiability \unstable}
+\begin{itemize}
+  \item A formula is \textbf{satisfiable} (\SAT) if \emph{at least one}
+        assignment makes it true. That assignment is a \textbf{model}.
+  \item It is \textbf{unsatisfiable} (\UNSAT) if \emph{no} assignment makes it true.
+  \item It is \textbf{valid} if \emph{every} assignment makes it true.
+\end{itemize}
+\vspace{2mm}
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Formula (over integers) & Result & Model \\
+\midrule
+$x > 10 \wedge x < 20$ & \SAT & $x = 11$ \\
+$x > 10 \wedge x < 5$ & \UNSAT & --- \\
+$x + 1 > x$ & valid & (every $x$) \\
+\bottomrule
+\end{tabular}
+\end{center}
+\vspace{1mm}
+\small A \textbf{SAT solver} decides this for Boolean formulas; an
+\textbf{SMT solver} (Satisfiability Modulo Theories) adds theories such as
+integers, reals, bit-vectors and arrays.
+\end{frame}
+\note{Warn students: UNSAT is a global statement (``nothing works''), much stronger
+than SAT (``something works''). Note: ``model'' here means a satisfying assignment,
+a different meaning from ``model of a system''. Say this explicitly.}
+
+\begin{frame}{The negation trick: proving by searching for a violation \unstable}
+\begin{block}{Key idea}
+To check that $Q$ always holds whenever $P$ holds,\\
+\textbf{search for a violation}: ask the solver whether
+\[
+  P \wedge \neg Q
+\]
+is satisfiable.
+\end{block}
+\vspace{2mm}
+\begin{itemize}
+  \item \UNSAT: no violation exists, so $P \to Q$ is valid
+        \emph{(within the encoded model)}.
+  \item \SAT: the model is a \alert{counterexample}: an input satisfying $P$
+        but violating $Q$.
+\end{itemize}
+\vspace{2mm}
+\small Because $\neg(P \to Q) \equiv P \wedge \neg Q$, and
+``$P\to Q$ valid'' $\iff$ ``$\neg(P\to Q)$ unsatisfiable''.
+\end{frame}
+\note{This is THE most important slide of the logic block. Repeat it in your own
+words, then ask a student to repeat it. Common misconception: ``SAT means the
+property is true''. It is the opposite here, because we ask about the negation.}
+
+\begin{frame}{One state, one execution, or all executions? \unstable}
+\begin{itemize}
+  \item A \textbf{state property} is true or false in a single state:\\
+        \quad $\neg(\mathit{ns\_green} \wedge \mathit{ew\_green})$
+  \item A \textbf{temporal property} talks about a whole execution
+        (a sequence of states $s_0, s_1, s_2, \dots$).
+  \item Two operators of Linear Temporal Logic (LTL):
+  \begin{itemize}
+    \item $\G\,\varphi$ (``\textbf{always}''): $\varphi$ holds in every state
+          of the execution.
+    \item $\F\,\varphi$ (``\textbf{eventually}''): $\varphi$ holds in some
+          future state of the execution.
+  \end{itemize}
+  \item A system \textbf{satisfies} an LTL property if \textbf{every}
+        execution of its model satisfies it.
+\end{itemize}
+\vspace{2mm}
+\centering
+\begin{tikzpicture}[every node/.style={circle,draw,minimum size=6mm,font=\scriptsize}]
+\foreach \i in {0,...,5}{\node[fill=fmgreen!25] (n\i) at (\i*1.2,0) {$\varphi$};}
+\foreach \i [evaluate=\i as \j using int(\i+1)] in {0,...,4}{\draw[-{Stealth}] (n\i) -- (n\j);}
+\node[draw=none] at (7.3,0) {$\G\varphi$};
+\end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Temporal properties of the traffic light \unstable}
+\begin{block}{Safety: ``nothing bad ever happens''}
+\[ \G\,\neg(\mathit{ns\_green} \wedge \mathit{ew\_green}) \]
+In every state of every execution, the two directions are not green together.
+\end{block}
+\begin{block}{Liveness: ``something good eventually happens''}
+\[ \G\,\F\,\mathit{ns\_green} \]
+At every moment, north--south will eventually get green again (no starvation).
+\end{block}
+\vspace{2mm}
+\small A \textbf{model checker} (SPIN, NuSMV, UPPAAL, ...) explores the states of
+the model to check such properties, and returns a counterexample trace if one fails.
+\end{frame}
+\note{Read G F as ``always, eventually'': infinitely often. CTL exists too
+(branching time, path quantifiers A and E); one sentence is enough.}
+
+\begin{frame}{What if the controller may choose freely? \unstable}
+\small Change the model: from ``all red'', the controller may switch on
+\emph{either} direction.
+\vspace{2mm}
+\begin{center}
+\begin{tikzpicture}[->,>=Stealth,node distance=3.2cm,
+  every state/.style={minimum size=13mm,font=\scriptsize,align=center,fill=fmblue!8},
+  every edge/.style={draw,thick},font=\scriptsize]
+\node[state,fill=fmgreen!20] (n) {NS green};
+\node[state,right of=n] (r) {all red};
+\node[state,right of=r,fill=fmgreen!20] (e) {EW green};
+\path (n) edge[bend left] (r) (r) edge[bend left] (n)
+      (r) edge[bend left,fmred,very thick] (e) (e) edge[bend left,fmred,very thick] (r);
+\end{tikzpicture}
+\end{center}
+\begin{itemize}
+  \item Safety $\G\,\neg(\mathit{ns}\wedge\mathit{ew})$: still \textcolor{fmgreen}{holds}.
+  \item Liveness $\G\,\F\,\mathit{ns}$: \textcolor{fmred}{fails}. Counterexample:
+        all red $\to$ EW $\to$ all red $\to$ EW $\to\cdots$ forever.
+\end{itemize}
+\end{frame}
+\note{Ask before revealing: ``Is this model still safe? Is it still fair?'' A safety
+violation has a finite counterexample (a path to a bad state). A liveness
+violation needs an infinite one: here a loop in which NS never gets green
+(starvation). A model checker returns exactly this loop.}
+
+\begin{frame}{Exercise (5 min, on paper) \unstable}
+\textbf{Translate into logic:}
+\begin{enumerate}
+  \item ``The two directions are never green at the same time.''
+  \item ``Whenever a pedestrian presses the button, the pedestrian light
+        eventually turns green.''
+  \item ``The result of \texttt{max(a,b)} is at least $a$ and at least $b$.''
+\end{enumerate}
+\vspace{3mm}
+\textbf{SAT or UNSAT?} (over integers)
+\begin{enumerate}\setcounter{enumi}{3}
+  \item $x > 0 \wedge x < 1$
+  \item $x \ge 0 \wedge y = x + 10 \wedge \neg(y \ge 10)$
+\end{enumerate}
+\end{frame}
+\note{Answers: (1) G not(ns\_green and ew\_green). (2) G(button -> F walk).
+(3) r >= a and r >= b (we will see this is incomplete!). (4) UNSAT over integers
+(SAT over reals). (5) UNSAT: this is exactly Lab 2 Part A.}
+
+
+\end{document}
