@@ -77,8 +77,8 @@
 \newcommand{\stable}{\statusbadge{fmgreen}{\ding{51}}}
 \newcommand{\unstable}{\statusbadge{fmred}{\ding{55}}}
 
-% TODO: replace with your Godbolt short link (Share > Short link), without https://
-\newcommand{\godboltavg}{godbolt.org/z/XXXXXXXX}
+% Godbolt short link for the avg example (without https://)
+\newcommand{\godboltavg}{godbolt.org/z/dEqx9c3be}
 \newcommand{\godboltlink}{\href{https://\godboltavg}{\texttt{\godboltavg}}}
 
 % ---------- Title ------------------------------------------------------
@@ -358,184 +358,184 @@ reasoning, and SMT solvers power model checkers, program verifiers and analysers
 two. The key point is the bottom bar: SMT solvers are an engine used by many
 techniques. This justifies the choice of Z3 for the labs.}
 
-\begin{frame}{Inside the family (1/3): say precisely, then refine \unstable}
-\begin{columns}[T]
-\column{0.49\textwidth}
-\begin{block}{Formal specification}
-\footnotesize
-\textbf{Idea.} Write \emph{what} the system must do in a notation with a
-precise meaning, before (or without) writing code.\\
-\textbf{You get.} Ambiguities and contradictions found early; a spec that
-tools can type-check, animate and analyse.\\
-\textbf{Example.} ``The crossroads is safe'' becomes the invariant
-$\neg(\mathit{ns\_green} \wedge \mathit{ew\_green})$.\\
-\textbf{Limit.} Removes \emph{ambiguity}, not \emph{mistakes}: we may
-precisely specify the wrong thing.\\
-\textbf{Tools.} TLA+, Alloy, B, Z.
-\end{block}
-\column{0.49\textwidth}
-\begin{block}{Refinement}
-\footnotesize
-\textbf{Idea.} Go from the abstract spec to code in small steps. Each step
-adds detail and must be \emph{proved} to keep the promises of the previous
-one (``proof obligations'').\\
-\textbf{You get.} Code that is correct \emph{by construction} with respect to
-the abstract spec.\\
-\textbf{Example.} ``never both green'' $\to$ 4-state cycle with all-red
-phases $\to$ C code.\\
-\textbf{Limit.} A heavy, disciplined process that needs training.\\
-\textbf{Tools.} B method (Atelier B), Event-B (Rodin).
-\end{block}
-\end{columns}
-\end{frame}
-\note{Background for you. A formal specification is a mathematical description of
-the required behaviour: state variables, invariants, operations with pre- and
-postconditions (in B or Z), or a state machine with properties (in TLA+).
-Benefit: writing it forces questions that natural language hides (``what
-happens if both buttons are pressed?''). TLA+ and Alloy also come with automatic
-checkers that explore small instances, so a spec can be tested before any code
-exists: this is how AWS uses TLA+.
-Refinement, typical of the B method: you write an abstract machine (what), then
-refinements that replace abstract data and nondeterminism by concrete
-algorithms (how), until the last level is close to code and can be translated to
-C or Ada. For each step the tool generates proof obligations: ``every behaviour
-of the concrete level is allowed by the abstract level, and the invariant is
-preserved''. Most are discharged automatically; the rest are proved
-interactively. The Paris Métro Line 14 software was developed this way (see the
-``where used'' slide).
-Validation vs verification: a spec can be precise and wrong. This is the
-lesson of the max exercise later.}
+% \begin{frame}{Inside the family (1/3): say precisely, then refine \unstable}
+% \begin{columns}[T]
+% \column{0.49\textwidth}
+% \begin{block}{Formal specification}
+% \footnotesize
+% \textbf{Idea.} Write \emph{what} the system must do in a notation with a
+% precise meaning, before (or without) writing code.\\
+% \textbf{You get.} Ambiguities and contradictions found early; a spec that
+% tools can type-check, animate and analyse.\\
+% \textbf{Example.} ``The crossroads is safe'' becomes the invariant
+% $\neg(\mathit{ns\_green} \wedge \mathit{ew\_green})$.\\
+% \textbf{Limit.} Removes \emph{ambiguity}, not \emph{mistakes}: we may
+% precisely specify the wrong thing.\\
+% \textbf{Tools.} TLA+, Alloy, B, Z.
+% \end{block}
+% \column{0.49\textwidth}
+% \begin{block}{Refinement}
+% \footnotesize
+% \textbf{Idea.} Go from the abstract spec to code in small steps. Each step
+% adds detail and must be \emph{proved} to keep the promises of the previous
+% one (``proof obligations'').\\
+% \textbf{You get.} Code that is correct \emph{by construction} with respect to
+% the abstract spec.\\
+% \textbf{Example.} ``never both green'' $\to$ 4-state cycle with all-red
+% phases $\to$ C code.\\
+% \textbf{Limit.} A heavy, disciplined process that needs training.\\
+% \textbf{Tools.} B method (Atelier B), Event-B (Rodin).
+% \end{block}
+% \end{columns}
+% \end{frame}
+% \note{Background for you. A formal specification is a mathematical description of
+% the required behaviour: state variables, invariants, operations with pre- and
+% postconditions (in B or Z), or a state machine with properties (in TLA+).
+% Benefit: writing it forces questions that natural language hides (``what
+% happens if both buttons are pressed?''). TLA+ and Alloy also come with automatic
+% checkers that explore small instances, so a spec can be tested before any code
+% exists: this is how AWS uses TLA+.
+% Refinement, typical of the B method: you write an abstract machine (what), then
+% refinements that replace abstract data and nondeterminism by concrete
+% algorithms (how), until the last level is close to code and can be translated to
+% C or Ada. For each step the tool generates proof obligations: ``every behaviour
+% of the concrete level is allowed by the abstract level, and the invariant is
+% preserved''. Most are discharged automatically; the rest are proved
+% interactively. The Paris Métro Line 14 software was developed this way (see the
+% ``where used'' slide).
+% Validation vs verification: a spec can be precise and wrong. This is the
+% lesson of the max exercise later.}
 
-\begin{frame}{Inside the family (2/3): explore the model, analyse the code \unstable}
-\begin{columns}[T]
-\column{0.49\textwidth}
-\begin{block}{Model checking}
-\footnotesize
-\textbf{Idea.} Build a \emph{finite} model (states + transitions) and let the
-tool visit \emph{every} reachable state to check a property such as
-``always'' or ``eventually''.\\
-\textbf{You get.} ``Holds'', or a \alert{counterexample trace}: the exact
-sequence of steps that leads to the bad state.\\
-\textbf{Example.} Traffic light: can both directions be green? (later)\\
-\textbf{Limit.} State explosion: $n$ Boolean variables give up to $2^n$
-states.\\
-\textbf{Tools.} SPIN, NuSMV/nuXmv, UPPAAL (timed), TLC (TLA+), CBMC (C code).
-\end{block}
-\column{0.49\textwidth}
-\begin{block}{Static analysis}
-\footnotesize
-\textbf{Idea.} Analyse the source code \emph{without running it}, covering all
-executions at once by \emph{over-approximation} (abstract interpretation).\\
-\textbf{You get.} The places where a run-time error \emph{may} happen:
-overflow, division by zero, out-of-bounds access, null pointer.\\
-\textbf{Example.} On \texttt{avg}: ``\texttt{a + b} may overflow''.\\
-\textbf{Limit.} Sound tools raise \emph{false alarms}; fast bug finders may
-\emph{miss} bugs.\\
-\textbf{Tools.} Astrée, Frama-C/Eva, Polyspace (sound); Infer, Clang Static
-Analyzer (bug finders).
-\end{block}
-\end{columns}
-\end{frame}
-\note{Background for you. Model checking (Clarke, Emerson and Sifakis, Turing
-Award 2007): the input is a model with a finite number of states, often written
-in a dedicated language (Promela for SPIN, SMV for NuSMV), and a temporal-logic
-property (LTL or CTL, introduced later in this session). The tool is
-push-button: it explores the reachable states explicitly or symbolically (BDDs,
-SAT/SMT). Its killer feature is the counterexample: a concrete trace engineers
-can replay. Main limit: the number of states grows exponentially with the
-number of variables and processes, so models must be abstract. Bounded model
-checking (CBMC for C) unrolls the program k steps and asks a SAT/SMT solver:
-this is the bridge to your SMT world.
-Static analysis by abstract interpretation (Cousot and Cousot, 1977): instead of
-running the program on concrete values, the analyser computes, for each program
-point, an abstract value (for example an interval [lo, hi]) that contains every
-possible concrete value. If the interval of a+b fits in int, overflow is
-impossible for all inputs; if not, the tool raises an alarm, which may be a real
-bug or a false alarm due to the approximation. ``Sound'' means no error is ever
-missed (Astrée, Polyspace, Frama-C/Eva); bug finders (Infer, Clang Static
-Analyzer, Coverity) trade soundness for speed and few false alarms. Most
-students have already used a linter: this is its rigorous big brother.}
+% \begin{frame}{Inside the family (2/3): explore the model, analyse the code \unstable}
+% \begin{columns}[T]
+% \column{0.49\textwidth}
+% \begin{block}{Model checking}
+% \footnotesize
+% \textbf{Idea.} Build a \emph{finite} model (states + transitions) and let the
+% tool visit \emph{every} reachable state to check a property such as
+% ``always'' or ``eventually''.\\
+% \textbf{You get.} ``Holds'', or a \alert{counterexample trace}: the exact
+% sequence of steps that leads to the bad state.\\
+% \textbf{Example.} Traffic light: can both directions be green? (later)\\
+% \textbf{Limit.} State explosion: $n$ Boolean variables give up to $2^n$
+% states.\\
+% \textbf{Tools.} SPIN, NuSMV/nuXmv, UPPAAL (timed), TLC (TLA+), CBMC (C code).
+% \end{block}
+% \column{0.49\textwidth}
+% \begin{block}{Static analysis}
+% \footnotesize
+% \textbf{Idea.} Analyse the source code \emph{without running it}, covering all
+% executions at once by \emph{over-approximation} (abstract interpretation).\\
+% \textbf{You get.} The places where a run-time error \emph{may} happen:
+% overflow, division by zero, out-of-bounds access, null pointer.\\
+% \textbf{Example.} On \texttt{avg}: ``\texttt{a + b} may overflow''.\\
+% \textbf{Limit.} Sound tools raise \emph{false alarms}; fast bug finders may
+% \emph{miss} bugs.\\
+% \textbf{Tools.} Astrée, Frama-C/Eva, Polyspace (sound); Infer, Clang Static
+% Analyzer (bug finders).
+% \end{block}
+% \end{columns}
+% \end{frame}
+% \note{Background for you. Model checking (Clarke, Emerson and Sifakis, Turing
+% Award 2007): the input is a model with a finite number of states, often written
+% in a dedicated language (Promela for SPIN, SMV for NuSMV), and a temporal-logic
+% property (LTL or CTL, introduced later in this session). The tool is
+% push-button: it explores the reachable states explicitly or symbolically (BDDs,
+% SAT/SMT). Its killer feature is the counterexample: a concrete trace engineers
+% can replay. Main limit: the number of states grows exponentially with the
+% number of variables and processes, so models must be abstract. Bounded model
+% checking (CBMC for C) unrolls the program k steps and asks a SAT/SMT solver:
+% this is the bridge to your SMT world.
+% Static analysis by abstract interpretation (Cousot and Cousot, 1977): instead of
+% running the program on concrete values, the analyser computes, for each program
+% point, an abstract value (for example an interval [lo, hi]) that contains every
+% possible concrete value. If the interval of a+b fits in int, overflow is
+% impossible for all inputs; if not, the tool raises an alarm, which may be a real
+% bug or a false alarm due to the approximation. ``Sound'' means no error is ever
+% missed (Astrée, Polyspace, Frama-C/Eva); bug finders (Infer, Clang Static
+% Analyzer, Coverity) trade soundness for speed and few false alarms. Most
+% students have already used a linter: this is its rigorous big brother.}
 
-\begin{frame}{Inside the family (3/3): prove \unstable}
-\begin{columns}[T]
-\column{0.49\textwidth}
-\begin{block}{Deductive verification}
-\footnotesize
-\textbf{Idea.} Annotate the code with \emph{contracts} (pre/postconditions,
-loop invariants); the tool turns them into formulas for an \textbf{SMT
-solver}.\\
-\textbf{You get.} A proof that the code meets its contract \emph{for all
-inputs}, or a failed proof obligation.\\
-\textbf{Example.} \texttt{avg} with \texttt{requires}/\texttt{ensures}:
-Lab 2 does this by hand.\\
-\textbf{Limit.} Writing good specs and loop invariants takes skill; the solver
-may time out.\\
-\textbf{Tools.} Frama-C/WP, Why3, Dafny, SPARK, KeY.
-\end{block}
-\column{0.49\textwidth}
-\begin{block}{Interactive proof}
-\footnotesize
-\textbf{Idea.} An engineer writes the proof in a \emph{proof assistant}; the
-machine checks every step with a small trusted kernel.\\
-\textbf{You get.} Machine-checked proofs of statements too hard for automatic
-tools.\\
-\textbf{Example.} A whole C compiler (CompCert) and an OS microkernel (seL4)
-proved correct.\\
-\textbf{Limit.} Effort measured in \emph{person-years}; needs experts.\\
-\textbf{Tools.} Rocq (formerly Coq), Isabelle/HOL, Lean.
-\end{block}
-\end{columns}
-\end{frame}
-\note{Deductive verification is your field: one or two sentences are enough here,
-since the ``Reasoning about programs'' block and Lab 2 develop it.
-Interactive proof, background for you: in a proof assistant you state a theorem
-(for example ``the compiled code behaves like the source program'') and build
-the proof step by step with tactics; the assistant checks each step against the
-rules of logic, so you only need to trust its small kernel. It handles
-statements that are beyond automatic solvers (induction over programs, full
-functional correctness), at the cost of a lot of human work. Modern assistants
-call SMT solvers to automate small steps (Sledgehammer in Isabelle), so the
-boundary with deductive verification is blurry. CompCert was proved in Coq
-(now Rocq), seL4 in Isabelle/HOL.}
+% \begin{frame}{Inside the family (3/3): prove \unstable}
+% \begin{columns}[T]
+% \column{0.49\textwidth}
+% \begin{block}{Deductive verification}
+% \footnotesize
+% \textbf{Idea.} Annotate the code with \emph{contracts} (pre/postconditions,
+% loop invariants); the tool turns them into formulas for an \textbf{SMT
+% solver}.\\
+% \textbf{You get.} A proof that the code meets its contract \emph{for all
+% inputs}, or a failed proof obligation.\\
+% \textbf{Example.} \texttt{avg} with \texttt{requires}/\texttt{ensures}:
+% Lab 2 does this by hand.\\
+% \textbf{Limit.} Writing good specs and loop invariants takes skill; the solver
+% may time out.\\
+% \textbf{Tools.} Frama-C/WP, Why3, Dafny, SPARK, KeY.
+% \end{block}
+% \column{0.49\textwidth}
+% \begin{block}{Interactive proof}
+% \footnotesize
+% \textbf{Idea.} An engineer writes the proof in a \emph{proof assistant}; the
+% machine checks every step with a small trusted kernel.\\
+% \textbf{You get.} Machine-checked proofs of statements too hard for automatic
+% tools.\\
+% \textbf{Example.} A whole C compiler (CompCert) and an OS microkernel (seL4)
+% proved correct.\\
+% \textbf{Limit.} Effort measured in \emph{person-years}; needs experts.\\
+% \textbf{Tools.} Rocq (formerly Coq), Isabelle/HOL, Lean.
+% \end{block}
+% \end{columns}
+% \end{frame}
+% \note{Deductive verification is your field: one or two sentences are enough here,
+% since the ``Reasoning about programs'' block and Lab 2 develop it.
+% Interactive proof, background for you: in a proof assistant you state a theorem
+% (for example ``the compiled code behaves like the source program'') and build
+% the proof step by step with tactics; the assistant checks each step against the
+% rules of logic, so you only need to trust its small kernel. It handles
+% statements that are beyond automatic solvers (induction over programs, full
+% functional correctness), at the cost of a lot of human work. Modern assistants
+% call SMT solvers to automate small steps (Sledgehammer in Isabelle), so the
+% boundary with deductive verification is blurry. CompCert was proved in Coq
+% (now Rocq), seL4 in Isabelle/HOL.}
 
-\begin{frame}{The six techniques at a glance \unstable}
-\scriptsize
-\renewcommand{\arraystretch}{1.15}
-\begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}p{3.6cm}
-  >{\raggedright\arraybackslash}X l@{}}
-\toprule
-\textbf{Technique} & \textbf{When in the lifecycle} & \textbf{Automation} &
-  \textbf{Effort} \\
-\midrule
-Formal specification & Requirements, design & Type-checking, animation &
-  Medium \\
-Refinement & Design $\to$ code & Most proof obligations automatic & High \\
-Model checking & Design (protocols, concurrency) & Push-button, once the model
-  is built & Low--medium \\
-Static analysis & Implementation, every build & Push-button; alarms to review
-  & Low \\
-Deductive verification & Implementation (critical functions) & Automatic once
-  contracts are written & Medium--high \\
-Interactive proof & Most critical components & Human-guided, machine-checked
-  & Very high \\
-\midrule
-\multicolumn{4}{@{}l}{\emph{Maintenance}: after each change, re-run the tools;
-  proofs are re-checked automatically.} \\
-\multicolumn{4}{@{}l}{\emph{Underneath most of them}: automated reasoning
-  engines, \alert{SAT/SMT solvers (Z3)}.} \\
-\bottomrule
-\end{tabularx}
-\vspace{2mm}
+% \begin{frame}{The six techniques at a glance \unstable}
+% \scriptsize
+% \renewcommand{\arraystretch}{1.15}
+% \begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}p{3.6cm}
+%   >{\raggedright\arraybackslash}X l@{}}
+% \toprule
+% \textbf{Technique} & \textbf{When in the lifecycle} & \textbf{Automation} &
+%   \textbf{Effort} \\
+% \midrule
+% Formal specification & Requirements, design & Type-checking, animation &
+%   Medium \\
+% Refinement & Design $\to$ code & Most proof obligations automatic & High \\
+% Model checking & Design (protocols, concurrency) & Push-button, once the model
+%   is built & Low--medium \\
+% Static analysis & Implementation, every build & Push-button; alarms to review
+%   & Low \\
+% Deductive verification & Implementation (critical functions) & Automatic once
+%   contracts are written & Medium--high \\
+% Interactive proof & Most critical components & Human-guided, machine-checked
+%   & Very high \\
+% \midrule
+% \multicolumn{4}{@{}l}{\emph{Maintenance}: after each change, re-run the tools;
+%   proofs are re-checked automatically.} \\
+% \multicolumn{4}{@{}l}{\emph{Underneath most of them}: automated reasoning
+%   engines, \alert{SAT/SMT solvers (Z3)}.} \\
+% \bottomrule
+% \end{tabularx}
+% \vspace{2mm}
 
-\small More effort buys stronger guarantees: industry \textbf{combines}
-techniques and spends the most effort where failure costs the most.
-\end{frame}
-\note{The effort column is relative and indicative, not a measurement: it depends
-heavily on the size of the system and the experience of the team. Read the
-table by rows: each technique answers a question at a given phase. Message for
-engineers: formal methods are not all-or-nothing; a team can start with static
-analysis on every build and keep deductive proof or interactive proof for the
-few components where a failure is unacceptable. We return to cost at the end.}
+% \small More effort buys stronger guarantees: industry \textbf{combines}
+% techniques and spends the most effort where failure costs the most.
+% \end{frame}
+% \note{The effort column is relative and indicative, not a measurement: it depends
+% heavily on the size of the system and the experience of the team. Read the
+% table by rows: each technique answers a question at a given phase. Message for
+% engineers: formal methods are not all-or-nothing; a team can start with static
+% analysis on every build and keep deductive proof or interactive proof for the
+% few components where a failure is unacceptable. We return to cost at the end.}
 
 \begin{frame}{Testing and verification: complementary \stable}
 \small
