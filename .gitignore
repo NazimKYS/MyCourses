@@ -11,3 +11,6 @@
 *.vrb
 *.pdf
 courseV2Gpt.tex
+
+# Windows download markers created when copying files into WSL
+*:Zone.Identifier

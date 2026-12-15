@@ -1,0 +1,1885 @@
+% ======================================================================
+%  From Requirements to Proofs: An Introduction to Formal Methods
+%  3-hour session (lecture + two labs) for 5th-year engineering students
+%
+%  Version 5. Copy of courseV3.tex, plus: four slides on why software fails
+%  (after the Boeing story), three implementations of avg and a Godbolt
+%  slide in "Is this function correct?". The C files for the Godbolt demos
+%  are in godbolt/. Also: two slides on SMT versus SAT, a "lab material" slide
+%  (QR code to labs/COMMANDS.md, Colab and Binder notebook labs/lab_z3.ipynb)
+%  and Godbolt links for the C examples of the labs. Also: a landscape map of
+%  formal methods and a zoom on the solver layer (2 slides, end of "Before
+%  reasoning, we must represent").
+%  Compile with pdflatex (twice). Speaker notes are written with \note{...};
+%  to see them, uncomment ONE of the \setbeameroption lines below.
+%  All Z3 snippets in this file were run with Z3 4.8 (Python API).
+% ======================================================================
+\documentclass[aspectratio=169,11pt]{beamer}
+
+% \setbeameroption{show notes on second screen=right}   % dual screen
+% \setbeameroption{show notes}                          % notes as extra pages
+
+\usetheme[progressbar=frametitle,numbering=fraction]{metropolis}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{qrcode}
+\usetikzlibrary{arrows.meta,positioning,automata,shapes.geometric,calc}
+
+% ---------- Colors -----------------------------------------------------
+\definecolor{fmblue}{HTML}{1F4E79}
+\definecolor{fmorange}{HTML}{C55A11}
+\definecolor{fmgreen}{HTML}{2E7D32}
+\definecolor{fmred}{HTML}{B71C1C}
+\definecolor{fmgray}{HTML}{F2F2F2}
+\definecolor{fmteal}{HTML}{00838F}   % "Modelling" branch of the landscape map
+\setbeamercolor{alerted text}{fg=fmorange}
+\setbeamercolor{block title}{bg=fmblue!15,fg=fmblue}
+\setbeamercolor{block body}{bg=fmgray}
+
+% ---------- Code listings ---------------------------------------------
+\lstdefinestyle{fm}{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{fmblue}\bfseries,
+  commentstyle=\color{fmgreen}\itshape,
+  stringstyle=\color{fmorange},
+  showstringspaces=false,
+  columns=fullflexible,
+  keepspaces=true,
+  frame=single,
+  rulecolor=\color{black!20},
+  backgroundcolor=\color{fmgray},
+  xleftmargin=2pt,xrightmargin=2pt,
+  aboveskip=4pt,belowskip=4pt
+}
+\lstset{style=fm}
+\lstdefinelanguage{acsl}[]{C}{morekeywords={requires,ensures,result}}
+\lstdefinelanguage{dafny}{
+  morekeywords={method,returns,requires,ensures,int,var},
+  sensitive=true, morecomment=[l]{//}}
+
+% ---------- TikZ: reveal a node or path step by step ------------------
+%  \node[visible on=<2->] ...  The element keeps its place while hidden, so
+%  the layout does not jump between overlays.
+\tikzset{
+  invisible/.style={opacity=0,text opacity=0},
+  visible on/.style={alt={#1{}{invisible}}},
+  alt/.code args={<#1>#2#3}{\alt<#1>{\pgfkeysalso{#2}}{\pgfkeysalso{#3}}},
+  % landscape map: branch node, covered leaf, landscape-only leaf
+  branch/.style={fill=#1,text=white,rounded corners=2pt,minimum width=2cm,
+                 minimum height=6.5mm,font=\footnotesize\bfseries},
+  cov/.style={draw=#1,fill=#1!20,rounded corners=2pt,text=black},
+  land/.style={draw=black!30,fill=white,rounded corners=2pt,text=black!50}
+}
+
+% ---------- Shortcuts --------------------------------------------------
+\newcommand{\G}{\mathbf{G}}
+\newcommand{\F}{\mathbf{F}}
+\newcommand{\hoare}[3]{\{#1\}\;#2\;\{#3\}}
+\newcommand{\hoaretot}[3]{[#1]\;#2\;[#3]}
+\renewcommand{\wp}{\mathit{wp}}
+\newcommand{\SAT}{\textcolor{fmgreen}{\textsf{SAT}}}
+\newcommand{\UNSAT}{\textcolor{fmred}{\textsf{UNSAT}}}
+\newcommand{\UNKNOWN}{\textcolor{fmorange}{\textsf{UNKNOWN}}}
+\newcommand{\ns}{\mathit{ns}}
+\newcommand{\ew}{\mathit{ew}}
+\newcommand{\question}[1]{\begin{alertblock}{Question for you}#1\end{alertblock}}
+
+% ---------- Review status of each slide (shown next to the frame title) ----
+%  \stable   = green tick: slide approved, keep as is
+%  \unstable = red cross : slide will be improved or removed
+%  Set \showstatustrue to display the marks while reviewing.
+\usepackage{pifont}
+\newif\ifshowstatus
+\showstatusfalse
+\newcommand{\statusbadge}[2]{\ifshowstatus\hspace{0.6em}\tikz[baseline=-0.65ex]
+  \node[circle,fill=#1,draw=white,line width=0.6pt,text=white,inner sep=1pt,
+        font=\scriptsize]{#2};\fi}
+\newcommand{\stable}{\statusbadge{fmgreen}{\ding{51}}}
+\newcommand{\unstable}{\statusbadge{fmred}{\ding{55}}}
+% Red "To improve" tag at the right end of the title bar (needs 2 runs)
+\newcommand{\toimprove}{\begin{tikzpicture}[remember picture,overlay]
+  \node[anchor=north east,fill=white,text=fmred,rounded corners=2pt,
+        inner sep=2pt,font=\small\bfseries]
+    at ([xshift=-3mm,yshift=-2mm]current page.north east) {To improve};
+\end{tikzpicture}}
+
+% Godbolt short link for the avg example (without https://)
+\newcommand{\godboltavg}{godbolt.org/z/dEqx9c3be}
+\newcommand{\godboltlink}{\href{https://\godboltavg}{\texttt{\godboltavg}}}
+% Godbolt short link for the three versions of avg (godbolt/avg_three_versions.c)
+\newcommand{\godboltthreeurl}{godbolt.org/z/9fveEo7de}
+\newcommand{\godboltthree}{\href{https://\godboltthreeurl}{\texttt{\godboltthreeurl}}}
+% x + 1 > x at -O0, -O2 and -O2 -fwrapv (godbolt/x_plus_one.c)
+\newcommand{\godboltxoneurl}{godbolt.org/z/KfffKxdWd}
+\newcommand{\godboltxone}{\href{https://\godboltxoneurl}{\texttt{\godboltxoneurl}}}
+% Lab 2: A, B, C on the solver's inputs, -fsanitize=undefined
+% (godbolt/avg_counterexamples.c)
+\newcommand{\godboltcexurl}{godbolt.org/z/7xvqf5bvM}
+\newcommand{\godboltcex}{\href{https://\godboltcexurl}{\texttt{\godboltcexurl}}}
+
+% Lab material (needs the labs/ folder pushed to GitHub)
+\newcommand{\labpageurl}{https://github.com/NazimKYS/MyCourses/blob/main/labs/COMMANDS.md}
+\newcommand{\labpage}{\href{\labpageurl}{\texttt{github.com/NazimKYS/MyCourses}
+  \textrightarrow\ \texttt{labs/COMMANDS.md}}}
+
+% ---------- Title ------------------------------------------------------
+\title{From Requirements to Proofs}
+\subtitle{An Introduction to Formal Methods}
+\author{Dr.\ Salim Yahia Kissi}
+\institute{5th-year Engineering --- 3-hour session with labs}
+\date{}
+
+\begin{document}
+
+% ======================================================================
+\maketitle
+\note{Welcome the students and introduce yourself in one sentence (PhD on formal
+verification of embedded software; daily tools: C, Clang/LLVM, Z3). Then start
+from what students already know: how software is built and tested.}
+
+\begin{frame}{Where we start: how software is built and checked \unstable}
+\begin{columns}[c]
+\column{0.55\textwidth}
+\centering
+\begin{tikzpicture}[
+  st/.style={draw=fmblue,fill=fmblue!8,rounded corners,minimum width=2.3cm,
+             minimum height=6mm,font=\scriptsize,align=center},
+  ts/.style={draw=fmorange,fill=fmorange!12,rounded corners,minimum width=2.3cm,
+             minimum height=6mm,font=\scriptsize,align=center},
+  arr/.style={-{Stealth},thick,black!55},
+  chk/.style={-{Stealth},dashed,black!40}]
+\node[st] (req)  at (0,2.4)   {Requirements};
+\node[st] (arch) at (0.45,1.4) {Architecture};
+\node[st] (des)  at (0.9,0.4)  {Detailed design};
+\node[st,fill=black!8,draw=black!50] (code) at (2.45,-0.6) {Code};
+\node[ts] (unit) at (4.0,0.4)  {Unit tests};
+\node[ts] (int)  at (4.45,1.4) {Integration tests};
+\node[ts] (sys)  at (4.9,2.4)  {System tests};
+\draw[arr] (req) -- (arch);
+\draw[arr] (arch) -- (des);
+\draw[arr] (des) -- (code);
+\draw[arr] (code) -- (unit);
+\draw[arr] (unit) -- (int);
+\draw[arr] (int) -- (sys);
+\draw[chk] (sys) -- node[above,font=\tiny,text=black!60]{checked against} (req);
+\draw[chk] (int) -- (arch);
+\draw[chk] (unit) -- (des);
+\node[font=\scriptsize,text=fmblue] at (0.2,-0.6) {specify};
+\node[font=\scriptsize,text=fmorange] at (4.7,-0.6) {test};
+\end{tikzpicture}
+\column{0.45\textwidth}
+\footnotesize
+\begin{itemize}
+  \item Software now drives cars, planes, trains, medical devices and the cloud.
+  \item We gain confidence through reviews, analysis and \textbf{testing} at
+        several levels of the V.
+  \item Tests check the cases \emph{we thought of}.
+  \item Testing samples selected executions; \alert{some faults may remain},
+        sometimes in safety-critical systems.
+\end{itemize}
+\end{columns}
+\begin{block}{Today}
+\small A complementary way to gain confidence: \textbf{formal methods}, that is,
+reasoning mathematically about the behaviours described by a model, under
+explicit assumptions.
+\end{block}
+\end{frame}
+\note{A gentle start, two minutes. Ask: ``Who has written unit tests? Who has
+seen a bug reach production anyway?'' Walk down and up the V: the left branch
+specifies, the right branch tests, and each test level is checked against the
+matching specification. Two ideas to plant: (1) testing checks samples, not all
+cases (we will count the cases with avg in a few minutes); (2) everything on the
+right depends on the left being precise. Transition: ``What happens when a fault
+escapes all these checks?''}
+
+\begin{frame}{When things go wrong: a software counter \unstable}
+\toimprove
+\begin{columns}[T]
+\column{0.58\textwidth}
+\textbf{Boeing 787 Dreamliner, 2015}\\[1mm]
+\small The US Federal Aviation Administration (FAA) issued an airworthiness
+directive: if the generator control units stay powered for \textbf{248 days}
+without interruption, all of them can enter failsafe mode at the same time,
+cutting AC electrical power. The cause given: an internal \textbf{software
+counter overflows}.\\[2mm]
+Workaround imposed: power-cycle the units regularly.
+\column{0.37\textwidth}
+\begin{block}{Why it matters}
+A software counter can behave correctly for a long time and still reach a
+boundary that was not handled safely. No ordinary test runs for 248 days.
+\end{block}
+\end{columns}
+\vspace{2mm}
+\question{Why exactly 248 days? Keep the question in mind: we come back to it at
+the end of the session.}
+\end{frame}
+\note{Keep the account factual. FAA Airworthiness Directive 2015-09-07: a 787
+powered continuously for 248 days can lose all AC power because the generator
+control units go into failsafe mode; the AD attributes this to a software counter
+that overflows. The AD does not state the counter width: we only propose an
+explanation of the number at the end (debrief slide ``Boeing 787, revisited'').}
+
+% ----------------------------------------------------------------------
+%  Why software fails (4 slides, about 8 minutes)
+% ----------------------------------------------------------------------
+\begin{frame}{Fault, error, failure: three different things \unstable}
+\centering
+\begin{tikzpicture}[
+  box/.style={rounded corners,minimum width=3.0cm,
+              minimum height=1.5cm,text width=2.8cm,align=center,font=\small},
+  bbox/.style={box,draw=fmblue,fill=fmblue!10},
+  obox/.style={box,draw=fmorange,fill=fmorange!10},
+  rbox/.style={box,draw=fmred,fill=fmred!10},
+  arr/.style={-{Stealth},very thick,black!55},
+  lab/.style={font=\scriptsize\itshape,text=black!60,align=center}]
+\node[bbox] (fault) at (0,0)   {\textbf{Fault}\\[1mm]
+  \footnotesize a defect in the code, design or specification};
+\node[obox] (error) at (5.2,0)   {\textbf{Error}\\[1mm]
+  \footnotesize a wrong internal state, while the program runs};
+\node[rbox] (fail)  at (10.4,0)  {\textbf{Failure}\\[1mm]
+  \footnotesize a visible deviation from the expected service};
+\draw[arr] (fault) -- node[above,lab]{activated by\\an input or time} (error);
+\draw[arr] (error) -- node[above,lab]{propagates to\\the outside} (fail);
+\end{tikzpicture}
+
+\vspace{4mm}
+\small
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+\toprule
+\multicolumn{2}{@{}l}{\textbf{Boeing 787}}\\
+\midrule
+\textcolor{fmblue}{Fault}   & a software counter that cannot count 248 days
+                              without overflowing \\
+\textcolor{fmorange}{Error} & after 248 days of power, the counter overflows \\
+\textcolor{fmred}{Failure}  & all generator control units go to failsafe mode:
+                              loss of AC power \\
+\bottomrule
+\end{tabularx}
+
+\vspace{2mm}
+\footnotesize A fault can sleep for years. Testing finds a fault only if it
+\emph{activates} it; formal methods look for faults \emph{without running} the
+program.
+\end{frame}
+\note{Vocabulary from the dependability community (Avi\v{z}ienis, Laprie,
+Randell, Landwehr, ``Basic Concepts and Taxonomy of Dependable and Secure
+Computing'', IEEE TDSC 1(1), 2004). Students say ``bug'' for all three: show
+that the distinction matters. The Boeing fault was present from the first day of
+service; the failure needed 248 days to appear. Ask: ``Which of the three does a
+test detect?'' Answer: a failure (or an error, with assertions); the fault is
+then found by debugging. A formal method reasons about the fault directly.}
+
+\begin{frame}{Where do faults come from? \unstable}
+\footnotesize
+\begin{columns}[T]
+\column{0.32\textwidth}
+\begin{block}{Requirements}
+Unclear, incomplete or changing. The code does what was asked; \alert{what was
+asked was wrong}.
+\end{block}
+\begin{block}{Design and architecture}
+Each component is right on its own; the failure comes from how they
+\alert{interact} (timing, shared state).
+\end{block}
+\column{0.32\textwidth}
+\begin{block}{Implementation}
+\begin{itemize}
+  \item arithmetic: overflow, conversion, division by zero
+  \item memory: buffer overflow, use-after-free
+  \item concurrency: races, deadlocks
+  \item boundaries: off-by-one, unexpected inputs
+\end{itemize}
+\end{block}
+\column{0.32\textwidth}
+\begin{block}{Wrong assumptions}
+About hardware, units, time, input ranges, or code \alert{reused} in a new
+context.
+\end{block}
+\begin{block}{Integration}
+A bad update or configuration file; two teams with different conventions.
+\end{block}
+\end{columns}
+\vspace{1mm}
+\begin{center}
+\small Behind all of them: \textbf{people and organisations}: schedule pressure,
+team boundaries, missing reviews, technical debt.
+\end{center}
+\end{frame}
+\note{Walk the V-model again from top to bottom: requirements and design on the
+left branch, implementation at the bottom, integration on the right. Security
+fits here too: a vulnerability is a fault that an attacker activates on purpose.
+Do not spend time on each item; the next slide gives one real case for most
+boxes. Point out that only the middle column is ``classic bugs'': many famous
+failures start elsewhere.}
+
+\begin{frame}{Four failures, four kinds of fault \unstable}
+\scriptsize
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.1cm}
+  >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X
+  >{\raggedright\arraybackslash}p{2.0cm}@{}}
+\toprule
+\textbf{System} & \textbf{What happened} & \textbf{The fault} & \textbf{Kind}\\
+\midrule
+\textbf{Therac-25}\newline 1985--1987 &
+  Radiation therapy machine: massive overdoses, several patients killed. &
+  A \alert{race condition}: a fast operator edit left the machine in an unsafe
+  mode. Hardware interlocks had been removed. &
+  concurrency, design \\
+\textbf{Ariane 5}\newline 1996 &
+  The launcher is destroyed 40\,s after lift-off. &
+  A 64-bit float converted to a \alert{16-bit integer} overflows, in code reused
+  from Ariane 4. &
+  arithmetic, reused code \\
+\textbf{Mars Climate Orbiter}\newline 1999 &
+  The probe is lost on arrival at Mars. &
+  One team sent \alert{pound-force seconds}; the other expected \alert{newton
+  seconds}, as specified. &
+  interface between teams \\
+\textbf{CrowdStrike}\newline July 2024 &
+  About 8.5 million Windows machines crash at boot. &
+  An update defines \alert{21 input fields}; the code supplies \alert{20}: an
+  out-of-bounds read. &
+  memory, deployment \\
+\bottomrule
+\end{tabularx}
+\end{frame}
+\note{One sentence per case, no more. Points worth making:
+Ariane 5: the backup inertial unit ran the same software and failed the same way
+a few milliseconds earlier: redundancy does not help against a common software
+fault. The conversion was unprotected because an analysis \emph{for Ariane 4}
+showed the value could not overflow: a correct argument under an assumption that
+was no longer true.
+Mars Climate Orbiter: the specification existed and was correct; the code did not
+follow it, and the interface was never checked end to end.
+CrowdStrike: the faulty code had been in production for months; a new
+configuration file activated it.
+References: Leveson and Turner, ``An Investigation of the Therac-25 Accidents'',
+IEEE Computer 26(7), 1993. Lions et al., ``Ariane 5 Flight 501 Failure: Report by
+the Inquiry Board'', 1996. NASA, ``Mars Climate Orbiter Mishap Investigation
+Board Phase I Report'', 1999. CrowdStrike, ``Channel File 291 Incident: Root
+Cause Analysis'', August 2024 (the 8.5 million figure is Microsoft's estimate,
+20 July 2024).}
+
+\begin{frame}{Could formal methods have helped? \unstable}
+\small
+They escaped testing: rare conditions (248 days, a fast operator), unwritten
+assumptions (units, value ranges), parts checked separately, not together.
+
+\vspace{1mm}
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}l X l@{}}
+\toprule
+\textbf{Fault} & \textbf{Formal approach} & \textbf{Helps?} \\
+\midrule
+Overflow, conversion (Ariane 5, Boeing) & static analysis, SMT solvers
+  (\textcolor{fmorange}{Lab 2}) & \textcolor{fmgreen}{\textbf{yes}} \\
+Out-of-bounds access (CrowdStrike) & static analysis, program proof &
+  \textcolor{fmgreen}{\textbf{yes}} \\
+Race condition (Therac-25) & model checking of all interleavings &
+  \textcolor{fmgreen}{\textbf{yes}} \\
+Unit mismatch (Mars Climate Orbiter) & only if units are in the
+  specification or the types & \textcolor{fmorange}{\textbf{partly}} \\
+Wrong requirement & a proof checks the code \emph{against} the specification;
+  writing it formally exposes ambiguities & \textcolor{fmorange}{\textbf{indirectly}} \\
+\bottomrule
+\end{tabularx}
+
+\vspace{1mm}
+\begin{block}{Keep in mind}
+Formal methods check \emph{a model} against \emph{a specification}, under
+\emph{assumptions}. Ariane 5 is the warning: a valid argument for Ariane 4 became
+false for Ariane 5.
+\end{block}
+\end{frame}
+\note{The honest answer is ``often, but not always''. The ``yes'' rows are the
+faults that a tool can find without running the program, provided someone states
+the property and the input ranges. For Ariane 5, the analysis must use the
+Ariane 5 trajectory, not the Ariane 4 one: the result is only as good as its
+assumptions. This is the thread of the whole session; we come back to it in
+``What did we actually prove?''. Transition to the objectives: ``Today you will
+do this yourself, on a small function.''}
+
+\begin{frame}{By the end of today, you will be able to\dots \stable}
+\begin{enumerate}
+  \item \textbf{Explain} the difference between a system, its model, a property,
+        a verification procedure, and the conclusion we draw.
+  \item \textbf{Translate} a requirement written in English into a logical
+        formula, including ``always'' and ``eventually''.
+  \item \textbf{Interpret} the answers \SAT\ and \UNSAT\ of a solver correctly.
+  \item \textbf{Use} Z3 to check a program property and \textbf{read} a
+        counterexample.
+  \item \textbf{Distinguish} mathematical integers from machine integers.
+  \item \textbf{Identify} the assumptions and limits of a verification result.
+\end{enumerate}
+\end{frame}
+\note{Read the verbs aloud (explain, translate, interpret, use, distinguish,
+identify): they show that today is about doing, not only listening. Come back to
+this slide at the end if time allows.}
+
+\begin{frame}{Today's plan \unstable}
+\small
+\begin{tabularx}{\linewidth}{@{}l X l@{}}
+\toprule
+\textbf{Time} & \textbf{Block} & \textbf{Format}\\
+\midrule
+0:00--0:07 & Introduction: why correctness matters & discussion \\
+0:07--0:15 & Is this function correct? & discussion \\
+0:15--0:28 & What are formal methods, and where are they used? & lecture \\
+0:28--0:45 & Before reasoning, we must represent & lecture + pairs \\
+0:45--1:05 & Logic and satisfiability & lecture + exercise \\
+1:05--1:30 & \textcolor{fmorange}{Lab 1: first steps with Z3} & hands-on \\
+1:30--1:40 & Break & \\
+1:40--1:58 & Properties over time: safety and liveness & lecture + questions \\
+1:58--2:13 & Reasoning about programs & lecture + exercise \\
+2:13--2:45 & \textcolor{fmorange}{Lab 2: verifying \texttt{avg}} & hands-on \\
+2:45--2:55 & What did we actually prove? & discussion \\
+2:55--3:00 & Wrap-up and exit ticket & \\
+\bottomrule
+\end{tabularx}
+\end{frame}
+\note{Show the plan briefly. Two labs: the first one comes right after the logic
+it practises, the second one right after program reasoning. Do not read the
+table. The times add up to 180 minutes; the labs are the blocks to protect if
+you run late (shorten the debrief discussion instead).}
+
+% ======================================================================
+\section{Is this function correct?}
+% ======================================================================
+
+\begin{frame}[fragile]{A tiny function \stable}
+\begin{lstlisting}[language=C,basicstyle=\ttfamily\Large]
+int avg(int a, int b) {
+    return (a + b) / 2;
+}
+\end{lstlisting}
+\vspace{4mm}
+\textbf{Requirement:} for $a \le b$, the result lies between $a$ and $b$.
+\vspace{4mm}
+\question{Is this function correct? Vote: yes / no / it depends.}
+\end{frame}
+\note{Let students vote with hands. Do NOT reveal the answer. Write the vote count
+on the board: we come back to it in Lab 2. Most students will vote ``yes''.}
+
+\begin{frame}[fragile]{Three ways to write \texttt{avg} \unstable}
+\begin{columns}[T]
+\column{0.29\textwidth}
+\centering\textbf{A}
+\begin{lstlisting}[language=C,basicstyle=\ttfamily\scriptsize]
+int avg(int a, int b) {
+  return (a + b) / 2;
+}
+\end{lstlisting}
+\column{0.31\textwidth}
+\centering\textbf{B}
+\begin{lstlisting}[language=C,basicstyle=\ttfamily\scriptsize]
+int avg(int a, int b) {
+  return a + (b - a) / 2;
+}
+\end{lstlisting}
+\column{0.36\textwidth}
+\centering\textbf{C}
+\begin{lstlisting}[language=C,basicstyle=\ttfamily\scriptsize]
+int avg(int a, int b) {
+  long long s = (long long)a + b;
+  return (int)(s / 2);
+}
+\end{lstlisting}
+\end{columns}
+\vspace{1mm}
+\textbf{Requirement:} for $a \le b$, the result lies between $a$ and $b$.
+\vspace{1mm}
+\begin{alertblock}{Two votes}
+\begin{enumerate}
+  \item Do A, B and C compute the \textbf{same} function? \quad (yes / no)
+  \item Which of them are \textbf{correct}? \quad (A / B / C / none / it depends)
+\end{enumerate}
+\end{alertblock}
+\end{frame}
+\note{Give students one minute in pairs, then vote (hands, or a live poll tool
+such as Wooclap or Mentimeter if you use one). Write both vote counts on the
+board next to the first vote. Do not comment on the answers.
+What each version hides (for you only):
+A: a + b can overflow, e.g.\ a = b = 2^30 (found by the solver in Lab 2).
+B: the classic ``fix''; b - a can overflow, e.g.\ a = INT\_MIN, b = 0. It also
+rounds differently from A on negative inputs (next slide).
+C: no overflow, but only because long long is wider than int: true on every
+mainstream platform, yet an assumption.
+If a student spots an overflow now, congratulate them and keep it: ``Could you
+convince me that C never overflows? With a proof, not a test? Hold on until
+Lab 2.''}
+
+\begin{frame}{Compiler Explorer (\texttt{godbolt.org}) in one slide \unstable}
+\begin{columns}[c]
+\column{0.55\textwidth}
+\centering
+\begin{tikzpicture}[
+  pane/.style={draw=black!40,fill=white,minimum width=3.6cm,anchor=north west},
+  bar/.style={draw=black!40,fill=fmblue!15,minimum width=3.6cm,minimum height=4mm,
+              anchor=north west,font=\tiny\bfseries,text=fmblue,inner sep=1pt},
+  code/.style={font=\tiny\ttfamily,anchor=north west,align=left,inner sep=2pt}]
+\node[bar] (b1) at (0,0) {Source: C};
+\node[pane,minimum height=2.6cm] (p1) at (0,-0.4) {};
+\node[code] at (0,-0.45) {int avg(int a, int b) \{\\
+\ \ return (a + b) / 2;\\\}\\[1mm] int main(void) \{ ... \}};
+\node[bar] (b2) at (3.8,0) {x86-64 gcc 14.2 \quad\textcolor{black!60}{-O2}};
+\node[pane,minimum height=1.4cm] (p2) at (3.8,-0.4) {};
+\node[code] at (3.8,-0.45) {avg:\\\ \ lea eax,[rdi+rsi]\\\ \ ...};
+\node[bar] (b3) at (3.8,-1.9) {Output};
+\node[pane,minimum height=0.7cm] (p3) at (3.8,-2.3) {};
+\node[code] at (3.8,-2.35) {a=2 b=4 | A=3 ...};
+\end{tikzpicture}
+\column{0.43\textwidth}
+\footnotesize
+\begin{itemize}
+  \item Online, free, nothing to install.
+  \item Write code on the left; see the \textbf{assembly} that a chosen
+        compiler produces, live.
+  \item Many languages, hundreds of compilers and versions; any compiler
+        \textbf{flags} (\texttt{-O2}, \texttt{-fsanitize=undefined}, \dots).
+  \item \textbf{Execute} the program and see its output.
+  \item \textbf{Share} a short link that reproduces everything.
+\end{itemize}
+\end{columns}
+\vspace{2mm}
+\small\textbf{Today:} same code, same compiler, same flags for everybody.
+\end{frame}
+\note{One minute. Open godbolt.org live if the network allows, otherwise show
+the slide. Compiler Explorer was created by Matt Godbolt; it is open source.
+Point at the three panes: source, compiler (with its version and flags), output.
+Explain the two buttons students need: the compiler choice and ``Execute the
+code'' (or the Output pane). Mention that the short link stores the exact code,
+compiler and flags, so results are reproducible: that matters when we talk about
+what ``the meaning of C code'' is.}
+
+\begin{frame}{Let's test them \unstable}
+\centering\small
+\renewcommand{\arraystretch}{0.95}
+\begin{tabular}{rr|ccc|c}
+\toprule
+$a$ & $b$ & \textbf{A} & \textbf{B} & \textbf{C} & all between $a$ and $b$? \\
+\midrule
+2 & 4 & 3 & 3 & 3 & \textcolor{fmgreen}{\checkmark} \\
+$-6$ & 10 & 2 & 2 & 2 & \textcolor{fmgreen}{\checkmark} \\
+0 & 0 & 0 & 0 & 0 & \textcolor{fmgreen}{\checkmark} \\
+7 & 8 & 7 & 7 & 7 & \textcolor{fmgreen}{\checkmark} \\
+\uncover<2->{$-3$} & \uncover<2->{0} & \uncover<2->{$-1$} & \uncover<2->{\alert{$-2$}}
+  & \uncover<2->{$-1$} & \uncover<2->{\textcolor{fmgreen}{\checkmark}} \\
+\uncover<2->{$-100$} & \uncover<2->{$-1$} & \uncover<2->{$-50$}
+  & \uncover<2->{\alert{$-51$}} & \uncover<2->{$-50$}
+  & \uncover<2->{\textcolor{fmgreen}{\checkmark}} \\
+\bottomrule
+\end{tabular}
+
+\vspace{2mm}
+\small
+\begin{itemize}
+  \item<1-> On these inputs, A, B and C agree. Equivalent?
+  \item<2-> Not quite: \textbf{B rounds down}, A and C \textbf{round toward
+        zero}. So A, B and C are \alert{not equivalent}.
+  \item<3-> Yet every result lies between $a$ and $b$: \textbf{all tests pass}
+        for all three.
+\end{itemize}
+\vspace{1mm}
+{\footnotesize Run them yourself: \godboltthree}
+\end{frame}
+\note{Run the link live. Ask students for test inputs first; someone usually
+proposes negative numbers, which reveals the rounding difference. Then ask the
+key question: ``B differs from A. Is B wrong?'' No: the requirement only asks
+for a result between a and b, and both values satisfy it. Two programs can be
+different and both correct: correctness is relative to a specification, not to
+another program. This is exactly the next slide (``Correct with respect to
+what?''). Keep the overflow secret: ``There is another difference between them,
+much nastier. A solver will find it in Lab 2.'' The tests in the link are
+ordinary inputs on purpose; they do not trigger any overflow.}
+
+\begin{frame}{How many tests would settle the question? \unstable}
+\begin{itemize}
+  \item How many input pairs exist for 32-bit \texttt{int}? \pause
+        $\;2^{32}\times 2^{32} = 2^{64} \approx 1.8\times 10^{19}$. \pause
+  \item At $10^9$ tests per second: about \alert{585 years}, for
+        \emph{one} version.
+\end{itemize}
+\vspace{4mm}
+\begin{block}{So far}
+Tests showed that A and B are different. They cannot show that any of them is
+correct on \emph{all} inputs.
+\end{block}
+\end{frame}
+\note{Key message: testing samples the behaviours, it does not cover them all.
+Dijkstra (1970): ``Program testing can be used to show the presence of bugs, but
+never to show their absence.'' Go back to the votes on the board: we cannot
+settle them by testing. ``We will find out in Lab 2, with a machine that reasons
+rather than tests.''}
+
+% ======================================================================
+\section{What are formal methods?}
+% ======================================================================
+
+\begin{frame}{Correct with respect to \emph{what}? \stable}
+\question{What would it mean to \emph{prove} that \texttt{avg} is correct?}
+\pause
+\vspace{3mm}
+To prove anything, we need three precise ingredients:
+\begin{enumerate}
+  \item A precise description of \textbf{what the system does}
+        (here: the meaning of C code on a given machine).
+  \item A precise statement of \textbf{what it should do}
+        (here: $a \le b \Rightarrow a \le \mathit{result} \le b$).
+  \item A \textbf{rigorous way to reason} from 1 to 2.
+\end{enumerate}
+\vspace{2mm}
+\begin{block}{Idea}
+Formal methods provide these three ingredients.
+\end{block}
+\end{frame}
+\note{Let students struggle with the question for 30 seconds. Typical answers:
+``it gives the right answer''. Push back: ``right according to whom? for which
+inputs? on which machine?'' This motivates precision. Ingredient 1 is the one
+that will surprise them in Lab 2: ``the meaning of C code'' is not the meaning
+of the same formula in mathematics. Link back to the three versions: A and B
+differ, yet both satisfy ingredient 2; which one is ``right'' depends only on
+what we wrote in ingredient 2.}
+
+\begin{frame}{Formal methods: a working definition \stable}
+\begin{block}{Definition}
+Formal methods are mathematically based techniques for
+\alert{specifying, modelling and reasoning about systems}.
+They use precise representations, well-defined semantics and rigorous
+reasoning principles to establish whether stated properties hold.
+\end{block}
+\vspace{2mm}
+\textbf{What makes a method \emph{formal}?}
+\begin{itemize}
+  \item \textbf{Syntax}: what is a well-formed description?
+  \item \textbf{Semantics}: what exactly does a description mean?
+  \item \textbf{Reasoning}: how do we derive conclusions from the model and
+        assumptions?
+\end{itemize}
+\vspace{2mm}
+\small
+Formal methods are \emph{not} ``just maths homework'', and \emph{not} a synonym
+for programming. They are where \textbf{logic} and \textbf{mathematics} meet
+\textbf{engineering} through \textbf{computer science}.
+\end{frame}
+\note{``Mathematical reasoning'' here means deriving conclusions that follow
+necessarily from precise premises, not computing numbers. Contrast with an
+informal argument (``I think it works because...''). Emphasise that the reasoning
+can be checked mechanically, which is what makes tools possible.}
+
+\begin{frame}{A family of techniques, not one technique \stable}
+\centering
+\begin{tikzpicture}[
+  every node/.style={font=\small},
+  box/.style={draw=fmblue,fill=fmblue!8,rounded corners,minimum width=3.2cm,
+              minimum height=8mm,align=center},
+  eng/.style={draw=fmorange,fill=fmorange!10,rounded corners,text width=10.4cm,
+              minimum height=10mm,align=center}]
+\node[box] (spec) {Formal specification\\[-1pt]\scriptsize precise \emph{what}};
+\node[box,right=4mm of spec] (mc) {Model checking\\[-1pt]\scriptsize explore all states};
+\node[box,right=4mm of mc] (ded) {Deductive verification\\[-1pt]\scriptsize prove with rules};
+\node[box,below=4mm of spec] (sa) {Static analysis\\[-1pt]\scriptsize analyse code w/o running};
+\node[box,right=4mm of sa] (ref) {Refinement\\[-1pt]\scriptsize abstract $\to$ concrete};
+\node[box,right=4mm of ref] (thm) {Interactive proof\\[-1pt]\scriptsize human-guided};
+\node[eng,below=6mm of ref] (smt) {\textbf{Automated reasoning engines: SAT / SMT solvers}\\[-1pt]
+  \scriptsize e.g.\ Z3 \;$\leftarrow$ \emph{today's labs}};
+\draw[-{Stealth},fmorange,thick] (smt.north) ++(-4cm,0) -- ++(0,0.4);
+\draw[-{Stealth},fmorange,thick] (smt.north) -- (ref.south);
+\draw[-{Stealth},fmorange,thick] (smt.north) ++(4cm,0) -- ++(0,0.4);
+\end{tikzpicture}
+\vspace{3mm}
+
+\small These are \textbf{not} mutually exclusive: static analysers use formal
+reasoning, and SMT solvers power model checkers, program verifiers and analysers.
+\end{frame}
+\note{Present the map in one minute: this is not a list to memorise. Today we
+touch three boxes: specification (writing properties precisely), model checking
+(the traffic light, after the break) and deductive verification (Lab 2), all
+through one engine, the SMT solver Z3. The other boxes are named so that
+students recognise them later.}
+
+\begin{frame}{Testing and verification: complementary \stable}
+\small
+\begin{tabularx}{\linewidth}{@{}l X X@{}}
+\toprule
+& \textbf{Testing} & \textbf{Formal verification} \\
+\midrule
+Question & Does it work on \emph{these} inputs? & Does it work on \emph{all}
+  inputs \emph{of the model}? \\
+Object & An implementation in selected conditions & A model or implementation,
+  under a defined semantics \\
+Result & Finds bugs; cannot show their absence & Proof or counterexample,
+  \textcolor{fmorange}{under explicit assumptions} \\
+Cost & Cheap to start & Needs precise specs and expertise \\
+Blind spot & Untested inputs & Gap between model and reality \\
+\bottomrule
+\end{tabularx}
+\vspace{4mm}
+\begin{block}{Take-away}
+Use both. Formal methods shift error detection earlier; testing remains necessary.
+\end{block}
+\end{frame}
+\note{Insist on the last row: each approach has a blind spot. This prepares the
+debrief at the end of the session.}
+
+\begin{frame}{Where formal methods are used \unstable}
+\small
+\begin{columns}[T]
+\column{0.5\textwidth}
+\textbf{Railways}\\ Paris Métro Line 14: the B method was used in the
+development of safety-critical control software.\\[3mm]
+\textbf{Aviation}\\ Astrée static analysis was used to analyse
+flight-control software for run-time errors.
+\column{0.5\textwidth}
+\textbf{Cloud systems}\\ Amazon Web Services has reported using TLA+
+to reason about distributed systems.\\[3mm]
+\textbf{Systems software}\\ The seL4 microkernel has a machine-checked
+formal verification of important correctness and security properties.
+\end{columns}
+\vspace{6mm}
+\small Common pattern: formal methods are applied to the \textbf{critical
+parts}, where a failure is very costly, not to every line of code.
+\end{frame}
+\note{References: Behm et al., ``Météor: A Successful Application of B in a Large
+Project'', FM 1999. Cousot et al., ``The ASTRÉE Analyzer'', ESOP 2005. Newcombe
+et al., ``How Amazon Web Services Uses Formal Methods'', CACM 2015. Klein et al.,
+``seL4: Formal Verification of an OS Kernel'', SOSP 2009. Keep the claims at this
+level of detail: each is documented in the cited paper.}
+
+% ======================================================================
+\section{Before reasoning, we must represent}
+% ======================================================================
+
+\begin{frame}{Can we apply formal methods directly to any system? \unstable}
+\question{Can we apply a formal method directly to a real crossroads with
+traffic lights?}
+\pause
+\vspace{3mm}
+\begin{itemize}
+  \item No: mathematics reasons about \textbf{mathematical objects}, not about
+        poles, bulbs, cars and drivers.
+  \item Real problems start \textbf{informally}: natural language, diagrams,
+        observations, requirements.
+  \item We first build a \textbf{representation} of the \alert{relevant} aspects:
+  \begin{itemize}\small
+    \item logical formulas, predicates, state machines, transition systems,
+    \item program code with its formal semantics,
+    \item pre/postconditions, invariants, temporal properties.
+  \end{itemize}
+  \item We do \textbf{not} formalise everything: only what the property needs.
+\end{itemize}
+\end{frame}
+\note{Important nuance: not every formal method needs a dedicated specification
+language (e.g.\ a C program already has a semantics), and we never formalise
+the whole world, only the aspects relevant to the analysis.}
+
+\begin{frame}{Five layers you must keep apart \unstable}
+\centering
+\begin{tikzpicture}[
+  layer/.style={draw,rounded corners,minimum width=3.4cm,minimum height=11mm,
+                align=center,font=\small},
+  arr/.style={-{Stealth},thick}]
+\node[layer,fill=black!8] (sys) {\textbf{1. Real system}\\\scriptsize the crossroads};
+\node[layer,fill=fmblue!12,right=16mm of sys] (mod) {\textbf{2. Model}\\\scriptsize states + transitions};
+\node[layer,fill=fmblue!12,right=10mm of mod] (prop) {\textbf{3. Property}\\\scriptsize $\G\,\neg(\ns\wedge\ew)$};
+\node[layer,fill=fmorange!15,below=10mm of prop] (proc) {\textbf{4. Procedure}\\\scriptsize solver, model checker};
+\node[layer,fill=fmgreen!15,below=10mm of mod] (res) {\textbf{5. Conclusion}\\\scriptsize holds / counterexample};
+\draw[arr] (sys) -- node[above,font=\scriptsize]{abstraction} (mod);
+\draw[arr,dashed] (mod) -- (prop);
+\draw[arr] (mod) -- (proc);
+\draw[arr] (prop) -- (proc);
+\draw[arr] (proc) -- (res);
+\draw[arr,dashed,fmred] (res.south) -- ++(0,-0.45) -| node[pos=0.25,below,font=\scriptsize,text=fmred]
+  {valid for the \emph{model}; does it transfer to the real system?} (sys.south);
+\end{tikzpicture}
+\vspace{3mm}
+
+\small The red dashed arrow is where most real-world mistakes hide.
+\end{frame}
+\note{This is the backbone of the whole session. Draw it on the board and leave it
+there. A result (layer 5) speaks about the model (layer 2) and the property
+(layer 3), not directly about the real system (layer 1). The property formula
+uses ``G'' (always), explained after the break; for now read it as ``never both
+green''. We come back to this slide in Lab 2 and in the debrief.}
+
+\begin{frame}{The traffic light as a model: states, transitions, property \unstable}
+\begin{columns}[T]
+\column{0.44\textwidth}
+\small
+\textbf{Requirement}: ``the north--south (NS) and east--west (EW) lights are
+never green at the same time.''\\[2mm]
+\textbf{State}: two Booleans, $\ns$ (NS green) and $\ew$ (EW green):
+$2 \times 2 = 4$ states.\\[2mm]
+\textbf{Transitions}: what the controller may do.\\[1mm]
+\scriptsize
+\begin{tabular}{@{}lll@{}}
+\toprule
+Action & Allowed when & Effect \\
+\midrule
+NS to red   & $\ns$ & $\ns := \bot$ \\
+EW to red   & $\ew$ & $\ew := \bot$ \\
+NS to green & $\neg\ns \wedge \neg\ew$ & $\ns := \top$ \\
+EW to green & $\neg\ns \wedge \neg\ew$ & $\ew := \top$ \\
+\bottomrule
+\end{tabular}\\[2mm]
+\small\textbf{Property}: $\neg(\ns \wedge \ew)$ in every reachable state.
+\column{0.54\textwidth}
+\centering
+\begin{tikzpicture}[>=Stealth,
+  st/.style={circle,draw,minimum size=13mm,font=\scriptsize,align=center,fill=fmblue!8}]
+\node[st,fill=fmgreen!20] (n) at (0,0) {NS green\\EW red};
+\node[st] (r) at (2.9,0) {all red};
+\node[st,fill=fmgreen!20] (e) at (5.8,0) {NS red\\EW green};
+\node[st,draw=fmred,dashed,thick,fill=fmred!8] (b) at (2.9,-2.3) {both\\green};
+\draw[->,thick] (n) to[bend left] node[above,font=\tiny]{NS to red} (r);
+\draw[->,thick] (r) to[bend left] node[below,font=\tiny]{NS to green} (n);
+\draw[->,thick] (r) to[bend left] node[above,font=\tiny]{EW to green} (e);
+\draw[->,thick] (e) to[bend left] node[below,font=\tiny]{EW to red} (r);
+\draw[->,thick] (0,1.2) node[above,font=\tiny]{start} -- (n);
+\node[font=\scriptsize,text=fmred,align=center] at (2.9,-3.4)
+  {unsafe state: it \emph{exists} in the model.\\Can the controller reach it?};
+\end{tikzpicture}
+\end{columns}
+\end{frame}
+\note{Walk through the table, then the diagram. Insist: the unsafe state is part
+of the state space, because the model has two independent variables. Safety is
+not true ``by construction of the drawing''; it is true only if no sequence of
+allowed actions leads there. Here the guards of ``NS to green'' and ``EW to
+green'' (both must be red) are what protect us. Ask: ``which line of the table
+would you break to make the unsafe state reachable?'' We do exactly that after
+the break. Notation: $\top$ is true, $\bot$ is false.}
+
+\begin{frame}{What does our model \emph{not} know? \unstable}
+\toimprove
+\begin{columns}[T]
+\column{0.5\textwidth}
+\textbf{Ignored on purpose}
+\begin{itemize}\small
+  \item the yellow light
+  \item durations and timing
+  \item pedestrians and push buttons
+  \item bulb failures, power cuts
+  \item drivers who run a red light
+\end{itemize}
+\column{0.5\textwidth}
+\textbf{Consequence}
+\begin{itemize}\small
+  \item A proof is valid \emph{for this model}.
+  \item Driver behaviour is outside this controller model; the proof says
+        nothing about whether drivers obey signals.
+  \item Choosing what to model \alert{is an engineering decision}.
+\end{itemize}
+\end{columns}
+\vspace{5mm}
+\begin{exampleblock}{Pair exercise (5 min)}
+In pairs: (1) rewrite ``the crossroads must work well'' as two or three precise
+requirements; (2) list one thing your model ignores that could matter.
+\end{exampleblock}
+\end{frame}
+\note{Collect two or three answers. Typical good answers: ``never green in both
+directions'', ``a yellow light always comes between green and red'', ``each
+direction eventually gets green''. Keep the last one on the board: it is a
+liveness property, the topic right after the break. A wrong model can mislead
+in both directions: ignoring bulb failures may make a proof look stronger than
+it is; adding a behaviour the real controller cannot have may produce a
+counterexample that does not exist.}
+
+% ----------------------------------------------------------------------
+%  Landscape map (2 slides): where we are, then zoom on the solver layer.
+%  Encoding: filled node = covered in this course (style "cov"),
+%  grey outline = landscape only (style "land"). To mark a leaf as covered,
+%  e.g. after adding the "Properties over time" section of courseV4.tex,
+%  change land to cov={<branch colour>} on that leaf.
+% ----------------------------------------------------------------------
+\begin{frame}{The formal-methods landscape: a map \unstable}
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  root/.style={draw=black!60,fill=fmgray,rounded corners=2pt,minimum width=1.8cm,
+               minimum height=9mm,align=center,font=\small\bfseries},
+  leaf/.style={minimum width=3.85cm,minimum height=4.4mm,inner sep=1.5pt},
+  rleaf/.style={minimum width=2.1cm,text width=2.0cm,align=center,
+                minimum height=8.5mm,inner sep=1pt},
+  sub/.style={font=\tiny,text=black!55},
+  edge/.style={black!45,thick},
+  uses/.style={-{Stealth},fmorange!80!black,thick},
+  badge/.style={fill=black!85,text=white,rounded corners=3mm,minimum width=9mm,
+                minimum height=4.6mm,font=\footnotesize\bfseries\ttfamily}]
+% ---- step 1: root, and where formal methods begin
+\node[root] (root) at (0.1,1.5) {Formal\\methods};
+\node[font=\scriptsize\itshape,text=black!45,align=center] (req) at (0.1,3.55)
+  {Requirements\\[-1pt]{\tiny natural language}};
+% ---- step 2: specification
+\node[branch=fmblue,visible on=<2->] (spec) at (2.5,3.0) {Specification};
+\node[leaf,cov=fmblue,visible on=<2->] (contracts) at (5.75,3.25)
+  {Contracts \textcolor{black!55}{\tiny pre/post, Hoare triples}};
+\node[leaf,land,visible on=<2->] (temporal) at (5.75,2.75)
+  {Temporal logic {\tiny safety, liveness}};
+\draw[-{Stealth},dashed,black!40,visible on=<2->] (req.east) -| node[pos=0.25,above,
+  font=\tiny\itshape,text=black!45]{formalise} (spec.north);
+\draw[edge,visible on=<2->] (root.east) -- ++(0.25,0) |- (spec.west);
+\foreach \l in {contracts,temporal}
+  \draw[edge,visible on=<2->] (spec.east) -- ++(0.15,0) |- (\l.west);
+% ---- step 3: modelling
+\node[branch=fmteal,visible on=<3->] (model) at (2.5,1.6) {Modelling};
+\node[leaf,cov=fmteal,visible on=<3->] (ts) at (5.75,2.1)
+  {Transition systems \textcolor{black!55}{\tiny traffic light}};
+\node[leaf,cov=fmteal,visible on=<3->] (sem) at (5.75,1.6)
+  {Program semantics \textcolor{black!55}{\tiny C \texttt{int} vs.\ $\mathbb{Z}$}};
+\node[leaf,land,visible on=<3->] (ta) at (5.75,1.1) {Timed automata};
+\draw[edge,visible on=<3->] (root.east) -- ++(0.25,0) |- (model.west);
+\foreach \l in {ts,sem,ta}
+  \draw[edge,visible on=<3->] (model.east) -- ++(0.15,0) |- (\l.west);
+% ---- step 4: reasoning (leaves in a row, so the solver layer fits beneath)
+\node[branch=fmorange,visible on=<4->] (reason) at (2.5,0) {Reasoning};
+\node[rleaf,land,visible on=<4->] (mc) at (4.85,0)
+  {Model checking\\[-1pt]{\tiny explicit, bounded}};
+\node[rleaf,land,visible on=<4->] (sa) at (7.0,0)
+  {Static analysis\\[-1pt]{\tiny abstract interp.}};
+\node[rleaf,land,visible on=<4->] (se) at (9.15,0)
+  {Symbolic exec.\\[-1pt]{\tiny path conditions}};
+\node[rleaf,cov=fmorange,visible on=<4->] (dv) at (11.3,0)
+  {Deductive verif.\\[-1pt]\textcolor{black!55}{\tiny Hoare logic, wp}};
+\draw[edge,visible on=<4->] (root.east) -- ++(0.25,0) |- (reason.west);
+\draw[edge,visible on=<4->] (reason.east) -- ++(0.15,0) |- (11.3,0.65);
+\foreach \l in {mc,sa,se,dv}
+  \draw[edge,visible on=<4->] (\l.north |- 0,0.65) -- (\l.north);
+% the one cross-link: a specification notation, proved by a reasoning method
+\draw[-{Stealth},dashed,fmblue,thick,visible on=<4->] (contracts.east) -- (12.55,3.25)
+  -- node[pos=0.5,sloped,above,font=\tiny\itshape]{proved with} (12.55,0) -- (dv.east);
+% ---- step 5: the engine layer beneath the techniques, and one tool
+\node[draw=fmorange!80!black,fill=fmorange!20,minimum width=8.45cm,minimum height=4.6mm,
+      visible on=<5->] (solvers) at (8.075,-1.05)
+  {\textbf{Solvers: SAT, SMT} \ \textcolor{black!55}{\tiny reasoning engines}};
+\foreach \l in {mc,se,dv}
+  \draw[uses,visible on=<5->] (\l.south) -- (\l.south |- solvers.north);
+\node[sub,anchor=west,visible on=<5->] at ($(mc.south)!0.5!(mc.south |- solvers.north)$)
+  {bounded};
+\node[badge,visible on=<5->] (z3) at (11.3,-1.75) {Z3};
+\draw[thick,black!70,visible on=<5->] (z3.north) -- (solvers.south -| z3.north);
+\node[sub,anchor=east,visible on=<5->] at (z3.west) {a \textbf{tool} implementing SMT};
+% ---- legend (from step 2)
+\begin{scope}[visible on=<2->,shift={(8.55,2.45)}]
+  \node[cov=fmblue,minimum width=5mm,minimum height=3mm] at (0,0.4) {};
+  \node[sub,anchor=west] at (0.35,0.4) {covered in this course};
+  \node[land,minimum width=5mm,minimum height=3mm] at (0,0) {};
+  \node[sub,anchor=west] at (0.35,0) {landscape only};
+  \node[badge,minimum width=5mm,minimum height=3mm,font=\tiny\bfseries\ttfamily,
+        rounded corners=1.5mm] at (0,-0.4) {Z3};
+  \node[sub,anchor=west] at (0.35,-0.4) {tool};
+\end{scope}
+\end{tikzpicture}
+\end{frame}
+\note{One minute, five clicks; read it as a map, not a list to learn.
+(1) Root, and the grey ``requirements'': formal methods start where a
+requirement is written precisely; the requirement itself is not formal.
+(2) Specification, \emph{what} the system should do: contracts (seen with avg,
+used in Lab 2); temporal logic (always, eventually) is named, not taught today.
+(3) Modelling, \emph{how} we represent the system: the traffic light is a
+transition system; in Lab 2 the model is the C code with its semantics
+(Z versus machine integers). Timing (timed automata) is exactly what our traffic
+light ignored. (4) Reasoning, \emph{how} we establish that the property holds.
+Today we use only deductive verification. The dashed arrow: a Hoare triple is a
+specification notation; Hoare logic (and wp) is the reasoning method that proves
+it. (5) Below the techniques: solvers. SAT and SMT are engines that answer
+questions, not methods at the level of model checking; Z3 is one tool
+implementing SMT. A verification result (proof, counterexample, unknown) comes
+from a technique plus an engine, about a model and a specification.
+Key message: today we walk the filled path, from contracts and program semantics
+through deductive verification down to Z3. In practice the branches combine:
+symbolic execution (KLEE) and some static analysers generate path conditions
+that an SMT solver checks; bounded model checkers (CBMC) unroll a transition
+system into one SAT/SMT formula. The map simplifies: refinement methods (B,
+Event-B, used for Paris Metro Line 14) go from specification to code and span
+all three branches; runtime verification checks properties on executions;
+TLA+ and Alloy are at once specification and model languages; interactive
+provers (Coq, Isabelle) sit under deductive verification.}
+
+\begin{frame}{Zooming in: from a reasoning technique to Z3 \unstable}
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  zstep/.style={draw=fmorange!80!black,fill=fmorange!20,rounded corners=2pt,
+               minimum width=1.6cm,minimum height=7mm,align=center,font=\footnotesize},
+  lvl/.style={font=\tiny\itshape,text=black!55},
+  arr/.style={-{Stealth},thick,black!60},
+  alab/.style={font=\tiny,text=black!60,above},
+  badge/.style={fill=black!85,text=white,rounded corners=3mm,minimum width=1.2cm,
+                minimum height=6mm,font=\footnotesize\bfseries\ttfamily}]
+% echo of the map: the solver layer under three techniques
+\node[draw=fmorange!80!black,fill=fmorange!20,minimum width=8cm,minimum height=4.6mm]
+  (bar) at (0,2.2) {\textbf{Solvers: SAT, SMT}};
+\foreach \x/\t in {-3/deductive verification,0/bounded model checking,
+                   3/symbolic execution}{
+  \node[font=\tiny,text=black!45] at (\x,2.8) {\t};
+  \draw[-{Stealth},black!30,thick] (\x,2.69) -- (\x,2.43);}
+% magnifier
+\draw[black!30] (bar.south west) -- (-6.6,1.35);
+\draw[black!30] (bar.south east) -- (6.6,1.35);
+\draw[black!30,rounded corners=3pt] (-6.6,1.35) rectangle (6.6,-0.5);
+% the chain
+\node[zstep] (r)  at (-5.4,0.65) {Reasoning\\[-2pt]{\tiny e.g.\ deductive}};
+\node[zstep] (cs) at (-2.7,0.65) {Constraint\\[-2pt]solving};
+\node[zstep,minimum width=1.2cm] (s)  at (0,0.65)    {\textbf{SAT}};
+\node[zstep,minimum width=1.2cm] (m)  at (2.7,0.65)  {\textbf{SMT}};
+\node[badge] (z)  at (5.4,0.65)  {Z3};
+\draw[arr] (r)  -- node[alab]{asks} (cs);
+\draw[arr] (cs) -- node[alab]{Boolean} (s);
+\draw[arr] (s)  -- node[alab]{+ theories} (m);
+\draw[arr] (m)  -- node[alab]{runs in} (z);
+\node[lvl] at (-5.4,-0.25) {a technique};
+\node[lvl] at (-2.7,-0.25) {a kind of question};
+\node[lvl] at (0,-0.25)    {a problem};
+\node[lvl] at (2.7,-0.25)  {a richer problem};
+\node[lvl] at (5.4,-0.25)  {a tool};
+\end{tikzpicture}
+\begin{block}{SMT in one line}
+\small \textbf{S}atisfiability \textbf{M}odulo \textbf{T}heories: the Boolean
+reasoning of SAT combined with \textbf{theory reasoning} about integer and real
+arithmetic, bit-vectors and arrays.
+\end{block}
+\raggedright\small In Lab 2, deductive verification turns ``is \texttt{avg} correct?'' into a
+formula, and Z3 checks it. A solver only reads formulas: so first, the language
+they are written in.
+\end{frame}
+\note{Present it as a camera zoom on the orange bar of the map, left to right in
+one breath. A technique (deductive verification, bounded model checking,
+symbolic execution) does not search by itself: it \emph{asks} a constraint
+question, ``are there values satisfying these constraints?''. SAT is that
+question over Booleans; SMT adds theories; Z3 is one program that answers SMT
+questions (others: cvc5, Yices, Bitwuzla). Insist on the bottom row: technique,
+question, problem, tool are different kinds of things. Do not explain the
+theories or how SMT works now: the slides ``What a solver can answer'' and
+``From SAT to SMT'' do that once students know the logic. Key message: we use
+the solver as an engine; the meaning of its answer comes from how the technique
+built the question. Transition: ``Before we can ask Z3 anything, we need the
+language of formulas: logic.''}
+
+% ======================================================================
+\section{Logic and satisfiability}
+% ======================================================================
+
+\begin{frame}{Propositions and predicates \unstable}
+\begin{itemize}
+  \item A \textbf{proposition} is a statement that is true or false:
+        \quad $\ns$, \quad $\ew$.
+  \item A \textbf{predicate} depends on variables:
+        \quad $x > 10$, \quad $a \le r \le b$.
+  \item Connectives: $\neg$ (not), $\wedge$ (and), $\vee$ (or),
+        $\to$ (implies).
+\end{itemize}
+\vspace{3mm}
+\textbf{Translating requirements}
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Natural language & Logic \\
+\midrule
+``Never both green.'' & $\neg(\ns \wedge \ew)$ \\
+``If NS is green, then EW is not green.'' & $\ns \to \neg\ew$ \\
+``The result lies between $a$ and $b$.'' & $a \le r \wedge r \le b$ \\
+``$x$ is greater than 10 and less than 20.'' & $x > 10 \wedge x < 20$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{frame}
+\note{Ask before showing the right column. A predicate becomes a proposition once
+its variables have values: $x > 10$ is true for $x = 12$, false for $x = 3$.}
+
+\begin{frame}{The implication trap \unstable}
+\begin{columns}[c]
+\column{0.4\textwidth}
+\centering
+\begin{tabular}{cc|c}
+$A$ & $B$ & $A \to B$ \\
+\midrule
+$\top$ & $\top$ & $\top$ \\
+$\top$ & $\bot$ & \alert{$\bot$} \\
+$\bot$ & $\top$ & $\top$ \\
+$\bot$ & $\bot$ & $\top$ \\
+\end{tabular}
+\column{0.6\textwidth}
+\begin{itemize}
+  \item $A \to B$ is false \textbf{only} when $A$ is true and $B$ is false.
+  \item If $A$ is false, $A \to B$ is \textbf{true} (``vacuous truth'').
+  \item $A \to B \;\equiv\; \neg A \vee B$
+  \item $\neg(A \to B) \;\equiv\; A \wedge \neg B$ \quad\alert{(remember this!)}
+\end{itemize}
+\end{columns}
+\vspace{4mm}
+\question{NS is red and EW is green. Is $\ns\to\neg\ew$ true in this state?}
+\end{frame}
+\note{Answer: yes, it is true, because the premise (NS green) is false. Students
+often think an implication is false when its premise is false. Engineering
+reading: a requirement ``if A then B'' says nothing when A does not happen. The
+last equivalence is the key to the ``negation trick'' two slides later.}
+
+\begin{frame}{Quantifiers (just enough) \unstable}
+\begin{itemize}
+  \item $\forall x.\; P(x)$: ``for \textbf{all} $x$, $P(x)$ holds''
+  \item $\exists x.\; P(x)$: ``there \textbf{exists} an $x$ such that $P(x)$''
+  \item Duality: \quad $\neg\,\forall x.\,P(x) \;\equiv\; \exists x.\,\neg P(x)$
+        \quad {\small(``not all are good'' = ``one is bad'')}
+\end{itemize}
+\vspace{3mm}
+\begin{block}{Why we care}
+``The property holds for all inputs'' is a $\forall$ statement.\\
+``There is a bad input'' is an $\exists$ statement.\\
+A solver answers $\exists$ questions: \emph{is there} a value that makes this
+formula true? So we will turn every $\forall$ question into an $\exists$
+question about a \emph{bad} value.
+\end{block}
+\end{frame}
+\note{The duality is what connects ``prove for all inputs'' (what engineers want)
+with ``search for one input'' (what solvers do). Do not go further into
+first-order logic: the formulas we give Z3 today have no explicit quantifiers.}
+
+\begin{frame}{What a solver can answer: SAT, UNSAT, UNKNOWN \unstable}
+\begin{itemize}
+  \item \SAT: \emph{at least one} assignment makes the formula true. The solver
+        returns one: a \textbf{model} (here: a satisfying assignment).
+  \item \UNSAT: \emph{no} assignment makes it true. A global statement.
+  \item \UNKNOWN: the solver gave up (timeout, or a theory with no complete
+        procedure, e.g.\ non-linear integer arithmetic).
+        \alert{No conclusion either way.}
+\end{itemize}
+\vspace{2mm}
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Formula (over integers) & Answer & Model \\
+\midrule
+$x > 10 \wedge x < 20$ & \SAT & e.g.\ $x = 11$ \\
+$x > 10 \wedge x < 5$ & \UNSAT & --- \\
+\bottomrule
+\end{tabular}
+\end{center}
+\vspace{1mm}
+\small Z3, the solver of our labs, is an \textbf{SMT} solver, not just a SAT
+solver. What is the difference? Next slide.
+\end{frame}
+\note{Warn students: UNSAT (``nothing works'') is much stronger than SAT
+(``something works''). Vocabulary clash: ``model'' here means a satisfying
+assignment, not a model of a system; say it explicitly. UNKNOWN is a real answer
+in practice; in the labs, always check which of the three answers you got.}
+
+\begin{frame}{From SAT to SMT: what the theories bring \unstable}
+\begin{columns}[T]
+\column{0.48\textwidth}
+\begin{block}{SAT: Boolean satisfiability}
+\footnotesize
+\begin{itemize}
+  \item \textbf{Booleans} only: $(p \vee \neg q) \wedge (q \vee r)$.
+  \item Numbers are \textbf{bit-blasted}: 32-bit $x \cdot y = z$ gives
+        \alert{8\,300 clauses}.
+  \item $\mathbb{Z}$ and $\mathbb{R}$ are unbounded: \alert{no} finite encoding.
+\end{itemize}
+\end{block}
+\column{0.48\textwidth}
+\begin{block}{SMT: SAT \emph{Modulo Theories}}
+\footnotesize
+\begin{itemize}
+  \item Variables have \textbf{types}; atoms are \textbf{theory facts}:
+        $x + 2y \le 10$.
+  \item Each theory has its own \textbf{algorithm}
+        (e.g.\ simplex for linear arithmetic).
+  \item The price: some theories are undecidable (non-linear
+        \emph{integer} arithmetic), hence \UNKNOWN.
+\end{itemize}
+\end{block}
+\end{columns}
+\centering\scriptsize\renewcommand{\arraystretch}{0.92}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Theory & Example atom & Z3 & Where we meet it \\
+\midrule
+Linear integer arithmetic & $x + 2y \le 10$ & \texttt{Int} & Labs 1 and 2 \\
+Real arithmetic & $x \cdot x = 2$ & \texttt{Real} & Lab 1, task 4 \\
+Bit-vectors & $x +_{32} 1 < x$ & \texttt{BitVec(32)} & machine integers,
+  overflow \\
+\bottomrule
+\end{tabular}
+\end{frame}
+\note{Message: a SAT solver only sees bits; SMT keeps the SAT engine for the
+Boolean structure and adds an algorithm per data type, so formulas look like the
+code and models are readable (x = 11). Measured with Z3 4.8 (bit-blast + CNF),
+32 bits: x > 10 gives 6 clauses, x + y = z about 600, x * y = z about 8,300 (1,600
+Booleans). Int and Real have no finite encoding at all. Z3 still bit-blasts
+bit-vectors: SMT picks the best procedure per theory. Non-linear integer
+arithmetic is undecidable (Hilbert's tenth problem); non-linear real arithmetic
+is decidable but costly. If asked: also arrays (memory), uninterpreted
+functions, strings, floating point. Users: Frama-C/WP, Dafny, Why3, KLEE, AWS Zelkova.}
+
+\begin{frame}{Inside an SMT solver: a SAT engine talks to theory solvers \unstable}
+\begin{columns}[c]
+\column{0.4\textwidth}
+\centering
+\begin{tikzpicture}[
+  box/.style={draw=fmblue,fill=fmblue!10,rounded corners=2pt,align=center,
+              minimum width=3.6cm,minimum height=1cm,font=\footnotesize},
+  lab/.style={font=\scriptsize,align=center}]
+\node[box] (sat) at (0,0) {\textbf{SAT engine}\\Boolean structure};
+\node[box] (th) at (0,-2.6) {\textbf{Theory solver}\\integers, reals, \dots};
+\draw[-{Stealth},thick] ([xshift=-6mm]sat.south) -- node[lab,left]
+  {atoms\\chosen true} ([xshift=-6mm]th.north);
+\draw[-{Stealth},thick] ([xshift=6mm]th.north) -- node[lab,right]
+  {consistent: model\\or \alert{conflict}} ([xshift=6mm]sat.south);
+\end{tikzpicture}\\[1mm]
+{\scriptsize Called DPLL($T$) or CDCL($T$).}
+\column{0.58\textwidth}
+\footnotesize
+\textbf{Formula}: \ $x > 10 \;\wedge\; (x < 5 \;\vee\; y = x + 1)$
+\begin{enumerate}
+  \item \textbf{Abstract}: $p \equiv x > 10$, \ $q \equiv x < 5$, \
+        $r \equiv y = x + 1$. \\
+        The SAT engine sees only \ $p \wedge (q \vee r)$.
+  \item SAT engine proposes $p, q$. Theory: $x > 10 \wedge x < 5$ is
+        \alert{impossible}. It returns the conflict $\neg p \vee \neg q$, added
+        as a new clause.
+  \item SAT engine proposes $p, \neg q, r$. Theory: $x > 10 \wedge x \ge 5
+        \wedge y = x + 1$ is consistent, e.g.\ $x = 11$, $y = 12$.
+  \item Answer: \SAT, with this model.
+\end{enumerate}
+\end{columns}
+\vspace{2mm}
+\small\UNSAT\ means: every Boolean choice was refuted by a theory.
+\end{frame}
+\note{Optional slide (2 min); skip it if you are late. The SAT engine never sees
+numbers, the theory solver never sees disjunctions: each does what it is good
+at. Real solvers are smarter (they check partial assignments early and propagate
+theory facts back), but the loop is the same. Z3 4.8 returns exactly
+x = 11, y = 12 for this formula.}
+
+\begin{frame}{Satisfiable or valid? \unstable}
+\begin{itemize}
+  \item $F$ is \textbf{satisfiable}: true for \emph{some} values.
+  \item $F$ is \textbf{valid}: true for \emph{all} values.
+  \item Link: \quad $F$ is valid \;$\iff$\; $\neg F$ is \UNSAT
+        \quad {\small(no value makes $F$ false)}.
+\end{itemize}
+\vspace{2mm}
+\begin{center}
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+$F$ (over integers) & $F$ satisfiable? & $\neg F$ satisfiable? & So $F$ is\dots \\
+\midrule
+$x > 10 \wedge x < 20$ & yes ($x = 11$) & yes ($x = 0$) & satisfiable, not valid \\
+$x > 10 \wedge x < 5$ & no & yes & unsatisfiable \\
+$x + 1 > x$ & yes & no & \textbf{valid} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\vspace{2mm}
+\small To check validity, a solver checks the negation. This is the idea of the
+next slide.
+\end{frame}
+\note{Keep the last row in mind: $x + 1 > x$ is valid over mathematical integers.
+After the break we ask the same question for C integers and get a different
+answer.}
+
+\begin{frame}{The negation trick: proving by searching for a violation \unstable}
+\begin{block}{Key idea}
+To check that $Q$ holds whenever $P$ holds ($P \to Q$ valid),
+\textbf{search for a violation}: ask the solver whether
+\[
+  P \wedge \neg Q \qquad \text{(``$P$ holds but $Q$ fails'')}
+\]
+is satisfiable.
+\end{block}
+\vspace{1mm}
+\begin{itemize}
+  \item \UNSAT: no violation exists, so $P \to Q$ is valid,
+        \alert{within the encoded model and assumptions}.
+  \item \SAT: the model is a \textbf{counterexample}: values satisfying $P$
+        but violating $Q$.
+  \item \UNKNOWN: no conclusion.
+\end{itemize}
+\vspace{1mm}
+\small Why it works: $\neg(P \to Q) \equiv P \wedge \neg Q$, and
+``$P\to Q$ valid'' $\iff$ ``$\neg(P\to Q)$ unsatisfiable''.
+\end{frame}
+\note{This is THE most important slide of the logic block. Repeat it in your own
+words, then ask a student to repeat it. Common misconception: ``SAT means the
+property is true''. It is the opposite here, because we ask about the negation.
+``Within the encoded model'': if the encoding forgets something (a range, an
+overflow), UNSAT proves a statement about the wrong object. Lab 2 shows this.}
+
+\begin{frame}{Exercise (5 min, on paper) \unstable}
+\toimprove
+\textbf{Translate into logic:}
+\begin{enumerate}
+  \item ``The two directions are never green at the same time.''
+  \item ``If NS is green, then EW is red.'' Is it the same requirement as 1?
+  \item ``The result $r$ of \texttt{max(a,b)} is at least $a$ and at least $b$.''
+\end{enumerate}
+\vspace{2mm}
+\textbf{SAT, UNSAT or valid?} (over integers)
+\begin{enumerate}\setcounter{enumi}{3}
+  \item $x > 0 \wedge x < 1$
+  \item $x \ge 0 \wedge y = x + 10 \wedge \neg(y \ge 10)$
+  \item $x \ge 0 \to x + 10 \ge 10$ \quad {\small(hint: use your answer to 5)}
+\end{enumerate}
+\end{frame}
+\note{Answers (also in the appendix). (1) $\neg(\ns\wedge\ew)$. (2) $\ns\to\neg\ew$;
+yes, equivalent to 1 because $\ns\to\neg\ew \equiv \neg\ns\vee\neg\ew \equiv
+\neg(\ns\wedge\ew)$. (3) $r \ge a \wedge r \ge b$: a correct translation of the
+sentence, but as a specification of max it is incomplete; keep it for the
+``specify max'' slide after the break. (4) UNSAT over integers (SAT over reals,
+e.g.\ $x = 0.5$). (5) UNSAT. (6) Valid: its negation is exactly formula 5, which
+is UNSAT. This is Lab 2 Part A.}
+
+% ======================================================================
+\section{Lab 1: First steps with Z3}
+% ======================================================================
+
+\begin{frame}{Lab material: one page, one link \unstable}
+\begin{columns}[c]
+\column{0.32\textwidth}
+\centering
+\qrcode[height=3.6cm]{\labpageurl}\\[1mm]
+{\scriptsize Scan me}
+\column{0.66\textwidth}
+\small \labpage\\[3mm]
+\begin{itemize}
+  \item Every command and code block of Lab 1 and Lab 2, each with a
+        \textbf{copy} button: no retyping.
+  \item \textbf{Open in Colab} / \textbf{Binder} buttons: the same code as a
+        ready-to-run notebook.
+  \item The \textbf{Godbolt} links of all the C examples of today.
+\end{itemize}
+\vspace{2mm}
+\footnotesize Keep this page open for both labs.
+\end{columns}
+\end{frame}
+\note{Show the QR code for a few seconds; also post the link in the course chat
+or LMS before the session. The page is labs/COMMANDS.md in the course
+repository; the notebook is labs/lab_z3.ipynb. Both are generated from the same
+cells: if you change one, change the other.}
+
+\begin{frame}[fragile]{Lab 1: setup (and a fallback) \unstable}
+\toimprove
+\begin{columns}[T]
+\column{0.5\textwidth}
+\small
+\textbf{Option 1 (recommended)}: \emph{Open in Colab} on the lab page, run
+the first cell (it installs Z3). \alert{Needs a Google account.}\\[1.5mm]
+\textbf{Option 2 (no account)}: \emph{Binder} button, same notebook.
+{\footnotesize About a minute to start; closes after about 10 minutes idle.}\\[1.5mm]
+\textbf{Option 3}: local Python, \texttt{pip install z3-solver}\\[1.5mm]
+\textbf{Option 4 (no install)}: Z3 online playground,
+\texttt{microsoft.github.io/z3guide} (SMT-LIB syntax).
+\column{0.5\textwidth}
+\textbf{The same first query in SMT-LIB}
+\begin{lstlisting}[language={}]
+(declare-const x Int)
+(assert (> x 10))
+(assert (< x 20))
+(check-sat)
+(get-model)
+\end{lstlisting}
+\small Work in \textbf{pairs}: one laptop with Z3 running is enough.
+\end{columns}
+\end{frame}
+\note{Before the session, tell students to sign in to Colab with a Google
+account (a personal Gmail is enough; some university Google Workspace accounts
+block Colab) and to open the notebook once. Students who refuse or have no Google
+account use Binder: no login, but the first launch of the day can take several
+minutes while Binder builds the image, so open the Binder link yourself 15
+minutes before the lab to warm it up. Binder sessions are temporary: edits are
+lost when the tab is closed or idle. In class, walk around during the first five
+minutes and fix setups. Fallback if the network or installs fail: project your own notebook,
+let pairs write their PREDICTION on paper for each task, then run the query live
+and discuss. The SMT-LIB version runs in the browser playground with no
+installation and gives the same answers.}
+
+\begin{frame}[fragile]{Lab 1: your first Z3 program \unstable}
+\toimprove
+\begin{columns}[T]
+\column{0.58\textwidth}
+\begin{lstlisting}[language=Python,basicstyle=\ttfamily\footnotesize]
+from z3 import *
+
+x = Int('x')            # a symbolic integer
+s = Solver()
+s.add(x > 10, x < 20)   # constraints (AND)
+
+result = s.check()      # sat, unsat or unknown
+if result == sat:
+    print("SAT, model:", s.model())
+elif result == unsat:
+    print("UNSAT: no value satisfies them")
+else:
+    print("UNKNOWN:", s.reason_unknown())
+\end{lstlisting}
+\column{0.4\textwidth}
+\small
+\begin{itemize}
+  \item \texttt{Int('x')}: an unknown integer, not a value.
+  \item \texttt{s.add(...)}: each constraint must hold; several constraints
+        are combined with \textbf{and}.
+  \item \texttt{s.check()}: asks ``is there a value of \texttt{x}
+        satisfying all constraints?''
+  \item \texttt{s.model()}: one such value (only after \texttt{sat}).
+\end{itemize}
+\end{columns}
+\vspace{1mm}
+\small Output: \texttt{SAT, model: [x = 11]}
+\end{frame}
+\note{Run it live once before students start. Stress that x is symbolic: Z3 does
+not loop over values, it reasons on the constraints. The model is ONE solution;
+Z3 picks whichever it finds first.}
+
+\begin{frame}{Lab 1 tasks (25 min): predict, run, explain \unstable}
+\toimprove
+\footnotesize
+\textbf{For each task, write your prediction before running.}
+\begin{enumerate}
+  \item Run the program. What is the model?
+  \item Ask for a \emph{different} solution: add a constraint that excludes the
+        first one.
+  \item Add a constraint that makes the problem \UNSAT. What does \UNSAT\ tell
+        you about \emph{all} integers?
+  \item Is $x \cdot x = 2$ satisfiable with \texttt{Int('x')}? With
+        \texttt{Real('x')}?
+  \item Use the negation trick to show that $x + 1 > x$ is valid over
+        \texttt{Int}: which formula do you give to the solver?
+  \item \emph{Stretch.} Find integers with $x + y = 10$ and $x - y = 4$.
+        Then try $x - y = 3$, with \texttt{Int} and with \texttt{Real}.
+\end{enumerate}
+\vspace{1mm}
+\textbf{Discuss with your neighbour}: what exactly does \SAT\ tell you? And
+\UNSAT? Why did tasks 4 and 6 depend on the type of the variables?
+\end{frame}
+\note{Expected (verified with Z3; full code in the appendix). 1) sat, x = 11.
+2) s.add(x != 11): sat, e.g.\ x = 12. 3) e.g.\ add x < 5: unsat: no integer at all
+satisfies the constraints. 4) Int: unsat; Real: sat, Z3 prints an algebraic number
+such as -1.4142135623?. 5) s.add(Not(x + 1 > x)): unsat, hence valid over Int.
+6) x = 7, y = 3; with x - y = 3: unsat over Int (x + y and x - y always have the
+same parity), sat over Real (13/2 and 7/2). Message: the DOMAIN is part of the
+model and changes the answer. Remember this for Lab 2.}
+
+\begin{frame}[standout]
+Break --- 10 minutes\\[4mm]
+{\normalsize Keep your Z3 notebook open: Lab 2 uses it.}
+\end{frame}
+
+% ======================================================================
+\section{Reasoning about programs}
+% ======================================================================
+
+\begin{frame}{Programs are systems too: contracts \unstable}
+\begin{itemize}
+  \item \textbf{Precondition}: what the caller must guarantee before the call.
+  \item \textbf{Postcondition}: what the function guarantees after it returns.
+  \item \textbf{Loop invariant}: what is true before a loop and after each
+        iteration (needed for loops; not covered in detail today).
+\end{itemize}
+\vspace{1mm}
+\small
+\begin{tabularx}{\linewidth}{@{}X X@{}}
+\toprule
+\textbf{Defensive programming} & \textbf{Design by Contract} (B.~Meyer, Eiffel) \\
+\midrule
+The callee checks every input at run time & Obligations are stated explicitly:
+  the caller ensures the precondition, the callee ensures the postcondition \\
+Checks are scattered, often redundant & The contract is a specification
+  that tools can check \\
+\bottomrule
+\end{tabularx}
+
+\small For \texttt{avg}: pre $a \le b$, post $a \le \mathit{result} \le b$.
+\end{frame}
+\note{Engineers know defensive programming; build on it. Contracts in practice:
+ACSL for C (Frama-C), JML for Java, built into Dafny, Eiffel and SPARK.}
+
+\begin{frame}{Hoare triples: partial and total correctness \unstable}
+\begin{block}{Notation (Hoare, 1969): \quad $\hoare{P}{S}{Q}$}
+If $S$ starts in a state satisfying $P$ \textbf{and terminates}, then the final
+state satisfies $Q$.
+\end{block}
+\begin{itemize}
+  \item \textbf{Partial correctness}: the triple above. It says nothing about
+        executions that never terminate.
+  \item \textbf{Total correctness}, written $\hoaretot{P}{S}{Q}$: in addition,
+        $S$ \emph{always terminates} when started in $P$.
+  \item Example: \;$\hoare{x \ge 0}{\;y := x + 10\;}{y \ge 10}$\; (true; it
+        always terminates, so it is also totally correct).
+  \item Trap: \;$\hoare{\mathit{true}}{\;\texttt{while(1);}\;}{\mathit{false}}$\;
+        is \emph{partially} correct: the loop never ends, so it never reaches a
+        final state that could violate $Q$. It is not totally correct.
+\end{itemize}
+\end{frame}
+\note{The infinite-loop example is the same vacuous truth as in the implication
+slide: ``if it terminates, then false'' is true when it never terminates. Proving
+termination needs extra arguments (a decreasing measure, or ``variant''); we do
+not do it today. Our examples have no loops, so partial and total correctness
+coincide.}
+
+\begin{frame}{Weakest precondition: compute what must hold before \unstable}
+\begin{block}{Assignment rule (Dijkstra, 1975)}
+\[ \wp(x := e,\; Q) \;=\; Q[e/x] \]
+\small In words: for $Q$ to hold after $x := e$, $Q$ with $x$ replaced by $e$ must
+hold before.
+\end{block}
+\textbf{Applied to our example:}
+\[
+\wp(y := x + 10,\; y \ge 10) \;=\; (x + 10 \ge 10) \;\equiv\; x \ge 0
+\]
+\begin{itemize}
+  \item $\hoare{P}{S}{Q}$ holds iff \;$P \to \wp(S, Q)$\; is valid.
+  \item Here: $x \ge 0 \to x \ge 0$, \;valid. \;\checkmark
+  \item With a solver: check that \alert{$P \wedge \mathit{Prog} \wedge \neg Q$
+        is \UNSAT} (next slide).
+\end{itemize}
+\end{frame}
+\note{The same fact twice: once as a hand proof (Hoare/Dijkstra), once as an
+automated check (SMT). Tools like Frama-C/WP, Why3 and Dafny generate
+weakest-precondition-style verification conditions and send them to SMT solvers.
+For sequences, wp is applied backwards: $\wp(S_1;S_2, Q) = \wp(S_1,\wp(S_2,Q))$.
+Loops need an invariant: ``the hard part of program proofs''; mention and move
+on.}
+
+\begin{frame}{From a program to a formula \unstable}
+\begin{columns}[c]
+\column{0.4\textwidth}
+\textbf{Program}
+\begin{center}
+\texttt{// requires x >= 0}\\
+\texttt{y = x + 10;}\\
+\texttt{// ensures y >= 10}
+\end{center}
+\column{0.6\textwidth}
+\textbf{Verification condition} (to give to the solver)
+\[
+\underbrace{x \ge 0}_{\text{Pre}} \;\wedge\;
+\underbrace{y = x + 10}_{\text{Prog}} \;\wedge\;
+\underbrace{\neg(y \ge 10)}_{\neg\text{Post}}
+\]
+\end{columns}
+\vspace{4mm}
+\begin{itemize}
+  \item \texttt{Prog} turns the assignment into an \textbf{equation} between the
+        input $x$ and the output $y$.
+  \item \UNSAT: the contract holds \emph{in the encoded model}.
+  \item \SAT: the solver gives an input that breaks the contract.
+\end{itemize}
+\vspace{1mm}
+\small Question for later: in this formula, is $x$ a mathematical integer or a C
+\texttt{int}?
+\end{frame}
+\note{If a variable is assigned twice, each assignment gets a fresh name
+(y1 = ..., y2 = ...): this is the idea of SSA form, used by compilers and
+verifiers alike. The closing question leads to the next slide.}
+
+\begin{frame}[fragile]{Is $x + 1 > x$ always true? Three models, three answers \unstable}
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X
+  >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Mathematical integers} $\mathbb{Z}$ & \textbf{32-bit machine
+  arithmetic} & \textbf{C \texttt{int}} (the language) \\
+\midrule
+Unbounded. & Two's complement, wraps around. & Range
+  $[\texttt{INT\_MIN}, \texttt{INT\_MAX}]$. \\
+$x + 1 > x$ is \textbf{valid}. & False for $x = 2^{31}-1$: $x + 1$ wraps to
+  $-2^{31}$. & At $x = \texttt{INT\_MAX}$, $x + 1$ \textbf{overflows}:
+  \alert{undefined behaviour}. \\
+Z3: \texttt{Int} & Z3: \texttt{BitVec(32)} & No single result: the standard
+  gives the program \emph{no meaning}. \\
+\bottomrule
+\end{tabularx}
+\vspace{2mm}
+\begin{columns}[c]
+\column{0.5\textwidth}
+\begin{lstlisting}[language=C,basicstyle=\ttfamily\scriptsize]
+int always(int x) { return x + 1 > x; }
+\end{lstlisting}
+\column{0.48\textwidth}
+\scriptsize GCC 14.2 compiles it to \texttt{return 1} (even at \texttt{-O0}): it
+may assume overflow never happens. With \texttt{-fwrapv} it really compares.
+See all three: \godboltxone
+\end{columns}
+\vspace{2mm}
+\small\textbf{Lesson}: the \alert{choice of model} decides the answer.
+``Integers in code'' are not mathematical integers, and C \texttt{int} is not
+``wrap-around'' either.
+\end{frame}
+\note{C11, 6.5p5: an arithmetic overflow on signed integers is undefined
+behaviour. Wrap-around is what typical hardware does, and what the bit-vector
+model encodes, but the C standard does not promise it, and optimising compilers
+exploit this freedom. Verified on Godbolt (GCC 14.2, x86-64): -O0 and -O2 give
+``mov eax, 1''; -O2 -fwrapv gives a real comparison with 2147483647. Unsigned
+integers, in contrast, DO wrap around by definition in C.}
+
+\begin{frame}{Exercise: specify \texttt{max(a, b)} (3 min) \unstable}
+\textbf{Write a postcondition for} $r = \texttt{max}(a, b)$.
+\pause
+\vspace{3mm}
+\begin{itemize}
+  \item First attempt (the paper exercise): \quad $r \ge a \wedge r \ge b$
+  \pause
+  \item But $r = |a| + |b| + 1$ satisfies it for \emph{every} input, and is
+        almost never the maximum. \textcolor{fmred}{The specification is too
+        weak.}
+  \pause
+  \item Complete: \quad $r \ge a \;\wedge\; r \ge b \;\wedge\; (r = a \vee r = b)$
+        \quad {\small(``$r$ is an upper bound, and it is one of the inputs'')}
+\end{itemize}
+\vspace{3mm}
+\begin{alertblock}{Lesson}
+A formal specification can be precise \emph{and wrong}. Verification checks the
+code against the spec; it cannot tell you the spec is what you meant.
+\end{alertblock}
+\end{frame}
+\note{With the complete specification, the only possible value of r is the
+maximum, so any code satisfying it is correct. With the weak one, a verifier
+would happily ``prove'' a wrong implementation. This is the validation problem:
+are we checking the right property? Reviews, tests and examples are still needed
+to validate a specification.}
+
+% ======================================================================
+\section{Lab 2: Verifying \texttt{avg}}
+% ======================================================================
+
+\begin{frame}{Lab 2: from requirement to solver in six steps \unstable}
+\small
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
+\toprule
+& \textbf{Step} & \textbf{For \texttt{avg}} \\
+\midrule
+1 & Identify the inputs & $a$, $b$: which kind of integers? \\
+2 & Write the precondition & $a \le b$ \\
+3 & Write the expected property & $a \le r \le b$, where $r$ is the result \\
+4 & Encode the program & $r = (a + b)/2$, \emph{in a chosen model} \\
+5 & Ask for a violation & $\mathit{Pre} \wedge \mathit{Prog} \wedge
+  \neg\mathit{Post}$: \SAT\ or \UNSAT? \\
+6 & Interpret & \UNSAT: holds in this model. \SAT: read the counterexample.
+  \UNKNOWN: no conclusion. \\
+\bottomrule
+\end{tabularx}
+\vspace{3mm}
+\begin{block}{And always a seventh step}
+Write down what the model \textbf{does not} represent.
+\end{block}
+\end{frame}
+\note{Lab 2 runs about 32 minutes: Part A 5 min, Part B 25 min, Part C for fast
+pairs. Keep this slide visible (or printed) during the lab. Step 1 is where the
+whole lab hides: ``which kind of integers?''}
+
+\begin{frame}[fragile]{Part A (5 min): warm-up on a simple contract \unstable}
+\begin{lstlisting}[language=Python]
+x, y = Ints('x y')
+s = Solver()
+s.add(x >= 0)             # precondition
+s.add(y == x + 10)        # program
+s.add(Not(y >= 10))       # negated postcondition
+print(s.check())
+\end{lstlisting}
+\begin{enumerate}
+  \item \textbf{Predict}, then run. What does the result mean?
+  \item Replace the postcondition with $y \ge 20$. Predict, run, and read the
+        model.
+  \item Is this counterexample a bug in the program, or in the specification?
+\end{enumerate}
+\end{frame}
+\note{Expected: 1) unsat: y >= 10 holds for every x >= 0, in this model (x is an
+unbounded integer). 2) sat, with a counterexample such as x = 0, y = 10. 3) It
+depends on what we intended: the solver cannot know. This repeats the max
+lesson.}
+
+\begin{frame}[fragile]{Part B1: \texttt{avg} over mathematical integers \unstable}
+\begin{columns}[T]
+\column{0.52\textwidth}
+\begin{lstlisting}[language=Python,basicstyle=\ttfamily\scriptsize]
+a, b = Ints('a b')    # unbounded integers
+r = (a + b) / 2       # Z3: rounds down
+s = Solver()
+s.add(a <= b)                     # Pre
+s.add(Not(And(a <= r, r <= b)))   # not Post
+print(s.check())
+\end{lstlisting}
+\small
+\textbf{Task}: predict, run, interpret.
+\column{0.46\textwidth}
+\begin{block}{What this model represents}
+\small The arithmetic formula $\lfloor (a+b)/2 \rfloor$ on unbounded
+integers.
+\end{block}
+\begin{alertblock}{What it leaves out}
+\small The 32-bit range of \texttt{int}; overflow of \texttt{a + b}; C's
+division, which rounds toward zero (Z3's \texttt{/} on \texttt{Int} rounds
+down).
+\end{alertblock}
+\end{columns}
+\vspace{2mm}
+\small Result: \UNSAT. We proved a property of a \textbf{mathematical function},
+not yet of the C function.
+\end{frame}
+\note{Rounding: for a + b = -7, C gives -3 and Z3's Int division gives -4. Here
+it does not change the conclusion (both lie between a and b), but it shows that
+even this ``obvious'' encoding is not C. Ask: ``So is the C function correct?''
+Students should now hesitate. Go back to the vote.}
+
+\begin{frame}[fragile]{Part B2: \texttt{avg} as a C function: can \texttt{a + b} overflow? \unstable}
+\begin{columns}[T]
+\column{0.6\textwidth}
+\begin{lstlisting}[language=Python,basicstyle=\ttfamily\scriptsize]
+INT_MIN, INT_MAX = -2**31, 2**31 - 1
+a, b = Ints('a b')
+s = Solver()
+s.add(INT_MIN <= a, a <= INT_MAX)  # a is an int
+s.add(INT_MIN <= b, b <= INT_MAX)  # b is an int
+s.add(a <= b)                      # Pre
+# violation: a + b leaves the int range
+s.add(Or(a + b > INT_MAX, a + b < INT_MIN))
+print(s.check(), s.model())
+\end{lstlisting}
+\column{0.38\textwidth}
+\small
+\textbf{Tasks}
+\begin{enumerate}
+  \item Predict, run, read the model.
+  \item Find by hand an input where \texttt{a + b} is too
+        \emph{large} (add a constraint to force Z3 to find one).
+  \item What does C say the result is for these inputs?
+\end{enumerate}
+\end{columns}
+\vspace{1mm}
+\begin{block}{Interpretation}
+\small \SAT: there are valid inputs ($a \le b$) where \texttt{a + b} overflows.
+In C this is \textbf{undefined behaviour}: the B1 proof does not cover these
+inputs, and the program has no defined result for them.
+\end{block}
+\end{frame}
+\note{Z3 4.8 answers a = b = -2147483648 (sum too small: overflow also happens
+downwards). Task 2: add a >= 0 to get e.g.\ a = b = 2^30. Task 3: nothing; the
+standard gives no meaning, so any further reasoning about the result is
+meaningless. This is the key distinction of the session: B1 = property of the
+formula, B2 = absence of undefined behaviour in the C code; we need both.
+(For inputs where a + b does not overflow, the property also holds with C's
+rounding: verified, see appendix.)}
+
+\begin{frame}{What does a real machine do? (Godbolt) \unstable}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\small Open \godboltlink\ (C, GCC, \emph{Execute the code}).\\[2mm]
+\scriptsize
+\begin{tabular}{@{}rrrl@{}}
+\toprule
+$a$ & $b$ & \texttt{avg(a,b)} & \\
+\midrule
+2 & 4 & 3 & \textcolor{fmgreen}{OK} \\
+$-6$ & 10 & 2 & \textcolor{fmgreen}{OK} \\
+7 & 8 & 7 & \textcolor{fmgreen}{OK} \\
+$2^{30}$ & $2^{30}$ & $-2^{30}$ & \textcolor{fmred}{BUG} \\
+\bottomrule
+\end{tabular}\\[2mm]
+\small Add \texttt{-fsanitize=undefined}:\\
+\scriptsize\texttt{runtime error: signed integer overflow:}\\
+\texttt{1073741824 + 1073741824 cannot be}\\
+\texttt{represented in type 'int'}
+\column{0.48\textwidth}
+\small
+\begin{itemize}
+  \item This compiler, at this optimisation level, happened to
+        \textbf{wrap around}: $2^{30} + 2^{30}$ became $-2^{31}$.
+  \item Another compiler or option may behave differently: the C standard
+        promises nothing here.
+  \item A Z3 \texttt{BitVec(32)} model reproduces this wrap-around (appendix):
+        it models the \emph{machine}, not the C standard.
+\end{itemize}
+\end{columns}
+\vspace{1mm}
+\small The input found by the solver is a real bug in a real execution.\\
+{\footnotesize Back to the vote: A, B and C on the solver's inputs:
+\godboltcex}
+\end{frame}
+\note{Live demo, 2 minutes. Remind students of the vote at the start. Verified
+with GCC 14.2 (-m32, no optimisation): avg(2^30, 2^30) prints -1073741824, and
+-fsanitize=undefined prints exactly the message above. The link also contains a
+fifth test, (INT_MIN, INT_MAX-1): there a + b = -2 does not overflow and avg is
+correct (-1), but the classic fix a + (b - a) / 2 overflows twice and prints
+2147483647, outside [a, b]. The second link answers the vote of the first part
+(verified with GCC 14.2, x86-64): A fails on (2^30, 2^30); B fails on
+(INT_MIN, 0) and (INT_MIN, INT_MAX-1); C passes all of them, under the
+assumption that long long is wider than int.}
+
+\begin{frame}
+\centering\vfill
+{\Huge\bfseries\textcolor{fmred}{To complete}}
+\vfill
+\end{frame}
+
+% ======================================================================
+\appendix
+\section*{Appendix: instructor solutions}
+% ======================================================================
+
+\begin{frame}{Solutions: paper exercise \unstable}
+\small
+\begin{enumerate}
+  \item $\neg(\ns \wedge \ew)$
+  \item $\ns \to \neg\ew$. Same requirement:
+        $\ns \to \neg\ew \equiv \neg\ns \vee \neg\ew \equiv \neg(\ns \wedge \ew)$.
+  \item $r \ge a \wedge r \ge b$: faithful to the sentence, but incomplete as a
+        specification of \texttt{max}. Complete version:
+        $r \ge a \wedge r \ge b \wedge (r = a \vee r = b)$.
+  \item \UNSAT\ over integers (\SAT\ over reals, e.g.\ $x = 0.5$).
+  \item \UNSAT.
+  \item Valid: its negation $x \ge 0 \wedge \neg(x + 10 \ge 10)$ is formula 5
+        with $y$ replaced by $x + 10$, which is \UNSAT.
+\end{enumerate}
+\end{frame}
+
+\begin{frame}[fragile]{Solutions: Lab 1 \unstable}
+\begin{lstlisting}[language=Python,basicstyle=\ttfamily\scriptsize]
+from z3 import *
+x = Int('x')
+s = Solver(); s.add(x > 10, x < 20)
+print(s.check(), s.model())                    # sat [x = 11]
+s.add(x != 11); print(s.check(), s.model())    # sat, e.g. [x = 12]
+s = Solver(); s.add(x > 10, x < 20, x < 5); print(s.check())   # unsat
+s = Solver(); s.add(x * x == 2); print(s.check())              # unsat (Int)
+y = Real('y')
+s = Solver(); s.add(y * y == 2); print(s.check(), s.model())   # sat, y = -sqrt(2)
+s = Solver(); s.add(Not(x + 1 > x)); print(s.check())   # unsat: x + 1 > x is valid
+p, q = Ints('p q')                                       # stretch task
+s = Solver(); s.add(p + q == 10, p - q == 4); print(s.check(), s.model())  # p=7, q=3
+s = Solver(); s.add(p + q == 10, p - q == 3); print(s.check())  # unsat (parity)
+p, q = Reals('p q')
+s = Solver(); s.add(p + q == 10, p - q == 3); print(s.check(), s.model())  # 13/2, 7/2
+\end{lstlisting}
+\end{frame}
+
+\begin{frame}[fragile]{Solutions: Lab 2, Parts A, B1 and B2 \unstable}
+\begin{lstlisting}[language=Python,basicstyle=\ttfamily\scriptsize]
+x, y = Ints('x y')                                                     # Part A
+s = Solver(); s.add(x >= 0, y == x + 10, Not(y >= 10)); print(s.check())  # unsat
+s = Solver(); s.add(x >= 0, y == x + 10, Not(y >= 20)); print(s.check(), s.model())
+                                                          # sat, e.g. [x = 0, y = 10]
+INT_MIN, INT_MAX = -2**31, 2**31 - 1                              # Part B helpers
+def is_int(e): return And(INT_MIN <= e, e <= INT_MAX)
+def c_div2(e): return If(e >= 0, e / 2, -((-e) / 2))     # C rounds toward zero
+a, b = Ints('a b')
+s = Solver(); s.add(is_int(a), is_int(b), a <= b, Not(is_int(a + b)))
+print(s.check(), s.model())             # B2: sat, e.g. a = 1, b = 2147483647
+s.add(a >= 0); print(s.check(), s.model())                 # e.g. a = b = 2^30
+r = c_div2(a + b)              # original avg, C rounding, when a + b fits in int
+s = Solver(); s.add(is_int(a), is_int(b), a <= b, is_int(a + b),
+                    Not(And(a <= r, r <= b))); print(s.check())     # unsat
+\end{lstlisting}
+\small B1 alone is on its slide (\UNSAT). The last query shows that, \emph{when no
+overflow occurs}, the property also holds with C's rounding.
+\end{frame}
+
+\end{document}
